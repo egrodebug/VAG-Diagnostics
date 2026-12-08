@@ -38,18 +38,22 @@ object DiagnosticCodec {
     fun supportedPids(client: Elm327Client): Set<String> {
         val supported = linkedSetOf<String>()
         var base = 0x00
-        repeat(4) {
+        while (base <= 0xC0) {
             val response = client.command("01%02X".format(Locale.US, base))
             val bytes = payload(response, "41%02X".format(Locale.US, base))
-            if (bytes.size < 4) return@repeat
+            // A missing/short response ends discovery; never guess support.
+            if (bytes.size < 4) break
+
             for (bit in 0 until 32) {
-                val mask = 1 shl (31 - bit)
-                if ((bytes[bit / 8] and (1 shl (7 - bit % 8))) != 0) {
-                    val pid = base + bit + 1
+                val pid = base + bit + 1
+                if ((bytes[bit / 8] and (1 shl (7 - bit % 8))) != 0 && pid <= 0xC0) {
                     supported.add("%02X".format(Locale.US, pid))
                 }
             }
-            if ((bytes[3] and 1) == 0) return supported
+
+            // The most significant bit of the final bitmap byte announces
+            // whether the next 0x20 PID range is supported.
+            if ((bytes[3] and 0x01) == 0) break
             base += 0x20
         }
         return supported
@@ -105,26 +109,31 @@ object DiagnosticCodec {
     }
 
     fun decodeDtcs(response: String): List<String> {
-        val hex = response.uppercase(Locale.US).replace(Regex("[^0-9A-F]"), "")
-        val marker = listOf("430", "470", "4A0").firstOrNull { hex.contains(it) } ?: return emptyList()
-        val start = hex.indexOf(marker) + 3
-        val data = hex.substring(start)
-        val result = mutableListOf<String>()
-        data.chunked(4).forEach { pair ->
-            if (pair.length != 4) return@forEach
-            val value = pair.toIntOrNull(16) ?: return@forEach
-            if (value == 0) return@forEach
-            val family = when ((value shr 14) and 0x03) {
-                0 -> "P"
-                1 -> "C"
-                2 -> "B"
-                else -> "U"
+        val result = linkedSetOf<String>()
+        val lines = response.uppercase(Locale.US).lines()
+        for (line in lines) {
+            val clean = line.replace(Regex("[^0-9A-F]"), "")
+            val marker = listOf("43", "47", "4A").firstOrNull { clean.contains(it) } ?: continue
+            val start = clean.indexOf(marker) + marker.length
+            val data = clean.substring(start)
+            // DTC payloads are pairs of bytes. Ignore incomplete trailing data
+            // and zero padding, but do not drop the first nibble of the first DTC.
+            data.chunked(4).forEach { pair ->
+                if (pair.length != 4) return@forEach
+                val value = pair.toIntOrNull(16) ?: return@forEach
+                if (value == 0) return@forEach
+                val family = when ((value shr 14) and 0x03) {
+                    0 -> "P"
+                    1 -> "C"
+                    2 -> "B"
+                    else -> "U"
+                }
+                val digit = (value shr 12) and 0x03
+                val code = family + digit + "%03X".format(Locale.US, value and 0x0FFF)
+                result.add(code)
             }
-            val digit = (value shr 12) and 0x03
-            val code = family + digit + "%03X".format(Locale.US, value and 0x0FFF)
-            if (code !in result) result.add(code)
         }
-        return result
+        return result.toList()
     }
 
     fun dtcDescription(code: String): String {
@@ -141,19 +150,23 @@ object DiagnosticCodec {
             "P0402" to "Prevelik protok EGR sustava",
             "P2002" to "Učinkovitost DPF filtra ispod praga",
             "P2463" to "Prekomjerno nakupljanje čađe u DPF-u",
-            "P0101" to "Raspon / performanse MAF senzora",
             "P0300" to "Nasumično / višestruko preskakanje paljenja"
         )
         return common[code] ?: "Opis nije dostupan u ugrađenoj bazi; provjeri tvorničku dokumentaciju za ECU."
     }
 
     private fun payload(response: String, header: String): List<Int> {
-        val clean = response.uppercase(Locale.US).replace(Regex("[^0-9A-F]"), "")
-        val index = clean.indexOf(header.uppercase(Locale.US))
-        if (index < 0) return emptyList()
-        return clean.substring(index + header.length).chunked(2)
-            .takeWhile { it.length == 2 }
-            .mapNotNull { it.toIntOrNull(16) }
+        val target = header.uppercase(Locale.US)
+        for (line in response.uppercase(Locale.US).lines()) {
+            val clean = line.replace(Regex("[^0-9A-F]"), "")
+            val index = clean.indexOf(target)
+            if (index < 0) continue
+            val data = clean.substring(index + target.length)
+            return data.chunked(2)
+                .takeWhile { it.length == 2 }
+                .mapNotNull { it.toIntOrNull(16) }
+        }
+        return emptyList()
     }
 
     private fun format(value: Double): String = String.format(Locale.US, "%.1f", value)
