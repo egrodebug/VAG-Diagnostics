@@ -4,16 +4,23 @@ package com.vagdiagnostics
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
-import android.bluetooth.BluetoothSocket
-import android.content.Intent
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -22,6 +29,10 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -34,13 +45,19 @@ class MainActivity : AppCompatActivity() {
     private val green = Color.rgb(65, 210, 135)
     private val orange = Color.rgb(255, 184, 77)
 
-    private val sppUuid =
-        UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+    private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var bluetoothSocket: BluetoothSocket? = null
+    private var bluetoothAdapter: BluetoothAdapter? = null
+    private var bluetoothGatt: BluetoothGatt? = null
+    private var bleTransport: BleTransport? = null
     private var elmClient: Elm327Client? = null
+
+    private var scanning = false
     private var connecting = false
     private var busy = false
+
+    private val foundDevices =
+        LinkedHashMap<String, BluetoothDevice>()
 
     private lateinit var connectionStatus: TextView
     private lateinit var adapterInfo: TextView
@@ -50,12 +67,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var connectButton: Button
     private lateinit var actionContainer: LinearLayout
 
+    private val scanTimeout = Runnable {
+        finishScan()
+    }
+
     private val permissionLauncher =
         registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { granted ->
-            if (granted) connectAdapter()
-            else setStatus("Bluetooth dozvola nije odobrena", orange)
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { result ->
+            if (result.values.all { it }) {
+                startBleScan()
+            } else {
+                setStatus(
+                    "Bluetooth dozvole nisu odobrene",
+                    orange
+                )
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,7 +118,7 @@ class MainActivity : AppCompatActivity() {
         footer.addView(label("Created by Renato", 12f, muted, false))
         footer.addView(space(5))
         footer.addView(label(
-            "Napredne VAG funkcije zahtijevaju dodatnu komunikaciju s ECU modulima.",
+            "BLE connection • ELM327 • Audi A4 B9",
             10f, muted, false
         ))
 
@@ -124,23 +151,23 @@ class MainActivity : AppCompatActivity() {
         box.addView(space(15))
 
         connectionStatus =
-            label("●  Adapter nije povezan", 13f, orange, true)
+            label("●  BLE adapter nije povezan", 13f, orange, true)
 
         box.addView(connectionStatus)
         box.addView(space(12))
 
         connectButton = Button(this).apply {
-            text = "POVEŽI ADAPTER"
+            text = "PRONAĐI BLE ADAPTER"
             isAllCaps = false
             textSize = 14f
             setTextColor(white)
             background = rounded(accent, 12)
 
             setOnClickListener {
-                if (bluetoothSocket?.isConnected == true) {
+                if (bluetoothGatt != null) {
                     disconnectAdapter()
                 } else {
-                    connectAdapter()
+                    requestBlePermissions()
                 }
             }
         }
@@ -148,7 +175,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(connectButton, matchWidth())
         box.addView(space(7))
         box.addView(label(
-            "Vgate iCar Pro  •  Android-Vlink",
+            "Vgate iCar Pro  •  Android-Vlink  •  BLE",
             10f, muted, false
         ))
 
@@ -232,7 +259,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(space(6))
 
         outputInfo = label(
-            "Poveži adapter za početak dijagnostike.",
+            "Pronađi i poveži BLE adapter.",
             11f, white, false
         ).apply {
             setPadding(dp(11), dp(11), dp(11), dp(11))
@@ -278,10 +305,10 @@ class MainActivity : AppCompatActivity() {
         ))
 
         addSection(parent, "03", "ONECLICK FUNCTIONS", listOf(
-            "Start / Stop" to "Kodiranje nakon implementacije VAG komunikacije",
-            "Coming Home / Leaving Home" to "Kodiranje nakon implementacije VAG komunikacije",
-            "Central locking" to "Kodiranje nakon implementacije VAG komunikacije",
-            "Windows / Mirrors / Lighting" to "Kodiranje nakon implementacije VAG komunikacije"
+            "Start / Stop" to "Kodiranje nakon VAG komunikacije",
+            "Coming Home / Leaving Home" to "Kodiranje nakon VAG komunikacije",
+            "Central locking" to "Kodiranje nakon VAG komunikacije",
+            "Windows / Mirrors / Lighting" to "Kodiranje nakon VAG komunikacije"
         ))
 
         addSection(parent, "04", "CODING & ADAPTATIONS", listOf(
@@ -294,7 +321,7 @@ class MainActivity : AppCompatActivity() {
         addSection(parent, "05", "SERVICE FUNCTIONS", listOf(
             "Oil service reset" to "Potrebna je provjera podrške ECU-a",
             "Inspection reset" to "Potrebna je provjera podrške ECU-a",
-            "EPB / DPF service" to "Napredne servisne funkcije nisu aktivne",
+            "EPB / DPF service" to "Napredne funkcije nisu aktivne",
             "Battery registration" to "Napredna VAG funkcija nije aktivna"
         ))
 
@@ -314,7 +341,7 @@ class MainActivity : AppCompatActivity() {
         ))
 
         addSection(parent, "08", "TOOLS & SETTINGS", listOf(
-            "Bluetooth adapter" to "Vgate iCar Pro",
+            "Bluetooth adapter" to "Vgate iCar Pro BLE",
             "Adapter information" to "Verzija, protokol i napon",
             "About" to "VAG Diagnostics — Created by Renato"
         ))
@@ -330,6 +357,7 @@ class MainActivity : AppCompatActivity() {
 
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
 
         heading.addView(label(number, 12f, accent, true))
@@ -341,7 +369,7 @@ class MainActivity : AppCompatActivity() {
         items.forEach { item ->
             val box = panel().apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(13), dp(12), dp(12), dp(12))
             }
 
@@ -375,161 +403,526 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun connectAdapter() {
-        if (connecting || busy) return
+    private fun requestBlePermissions() {
+        val required = mutableListOf<String>()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            permissionLauncher.launch(
-                Manifest.permission.BLUETOOTH_CONNECT
-            )
-            return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            required.add(Manifest.permission.BLUETOOTH_SCAN)
+            required.add(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            required.add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
+
+        val missing = required.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+
+        if (missing.isNotEmpty()) {
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            startBleScan()
+        }
+    }
+
+    private fun startBleScan() {
+        if (scanning || connecting) return
 
         try {
             val manager = getSystemService(BluetoothManager::class.java)
-            val adapter: BluetoothAdapter? = manager?.adapter
+            bluetoothAdapter = manager?.adapter
+
+            val adapter = bluetoothAdapter
 
             if (adapter == null) {
-                setStatus("Telefon ne podržava Bluetooth", orange)
+                setStatus("Bluetooth nije podržan", orange)
                 return
             }
 
             if (!adapter.isEnabled) {
                 setStatus("Uključi Bluetooth na telefonu", orange)
                 startActivity(
-                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-                )
-                return
-            }
-
-            val devices = adapter.bondedDevices.filter { device ->
-                val name = device.name?.lowercase() ?: ""
-                name.contains("vlink") ||
-                name.contains("vgate") ||
-                name.contains("elm") ||
-                name.contains("obd")
-            }
-
-            if (devices.isEmpty()) {
-                setStatus(
-                    "Upari Android-Vlink u Bluetooth postavkama",
-                    orange
-                )
-
-                AlertDialog.Builder(this)
-                    .setTitle("Adapter nije uparen")
-                    .setMessage(
-                        "U Bluetooth postavkama telefona upari Vgate adapter. " +
-                        "Često se prikazuje kao Android-Vlink. PIN provjeri " +
-                        "u uputama adaptera."
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
                     )
-                    .setPositiveButton("Bluetooth postavke") { _, _ ->
-                        startActivity(
-                            Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-                        )
-                    }
-                    .setNegativeButton("Odustani", null)
-                    .show()
+                )
                 return
             }
 
-            if (devices.size == 1) {
-                openConnection(devices.first())
-            } else {
-                val list = devices.toList()
+            val scanner = adapter.bluetoothLeScanner
 
-                AlertDialog.Builder(this)
-                    .setTitle("Odaberi OBD adapter")
-                    .setItems(
-                        list.map { it.name ?: "Bluetooth uređaj" }
-                            .toTypedArray()
-                    ) { _, which ->
-                        openConnection(list[which])
-                    }
-                    .show()
+            if (scanner == null) {
+                setStatus("BLE skener nije dostupan", orange)
+                return
             }
+
+            foundDevices.clear()
+            scanning = true
+            connectButton.text = "TRAŽIM ADAPTER..."
+            setStatus("BLE skeniranje u tijeku...", orange)
+            outputInfo.text =
+                "Tražim Android-Vlink / Vgate BLE uređaj. Pričekaj nekoliko sekundi."
+
+            scanner.startScan(scanCallback)
+            mainHandler.postDelayed(scanTimeout, 10000)
 
         } catch (e: SecurityException) {
-            setStatus("Nedostaje Bluetooth dozvola", orange)
+            scanning = false
+            setStatus("Nedostaje BLE dozvola", orange)
+        } catch (e: Exception) {
+            scanning = false
+            setStatus("BLE skeniranje nije uspjelo", orange)
+            outputInfo.text = e.message ?: "Nepoznata greška"
         }
     }
 
-    private fun openConnection(device: BluetoothDevice) {
+    private val scanCallback = object : ScanCallback() {
+
+        override fun onScanResult(
+            callbackType: Int,
+            result: ScanResult
+        ) {
+            val device = result.device
+
+            try {
+                val name = device.name ?: result.scanRecord?.deviceName ?: return
+                val key = device.address
+
+                foundDevices[key] = device
+
+                val lower = name.lowercase()
+
+                if (lower.contains("vlink") ||
+                    lower.contains("vgate") ||
+                    lower.contains("elm") ||
+                    lower.contains("obd")
+                ) {
+                    mainHandler.removeCallbacks(scanTimeout)
+                    finishScan()
+                }
+
+            } catch (_: SecurityException) {
+            }
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            mainHandler.post {
+                scanning = false
+                connectButton.text = "PONOVI BLE PRETRAGU"
+                setStatus("BLE skeniranje nije uspjelo: $errorCode", orange)
+            }
+        }
+    }
+
+    private fun finishScan() {
+        if (!scanning) return
+
+        scanning = false
+        mainHandler.removeCallbacks(scanTimeout)
+
+        try {
+            bluetoothAdapter?.bluetoothLeScanner?.stopScan(scanCallback)
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {
+        }
+
+        if (foundDevices.isEmpty()) {
+            connectButton.text = "PONOVI BLE PRETRAGU"
+            setStatus("Adapter nije pronađen", orange)
+            outputInfo.text =
+                "Nije pronađen BLE uređaj. Provjeri je li adapter uključen i nije li već povezan s drugom aplikacijom."
+            return
+        }
+
+        val devices = foundDevices.values.toList()
+
+        val names = devices.map { device ->
+            try {
+                (device.name ?: "BLE uređaj") + "  •  " + device.address
+            } catch (_: SecurityException) {
+                "BLE uređaj"
+            }
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Odaberi pronađeni BLE uređaj")
+            .setItems(names) { _, which ->
+                connectGatt(devices[which])
+            }
+            .setOnCancelListener {
+                connectButton.text = "PONOVI BLE PRETRAGU"
+                setStatus("BLE uređaj pronađen", green)
+            }
+            .show()
+
+        connectButton.text = "ODABERI BLE ADAPTER"
+        setStatus(
+            "Pronađeno uređaja: ${devices.size}",
+            green
+        )
+    }
+
+    private fun connectGatt(device: BluetoothDevice) {
         if (connecting) return
 
         connecting = true
         connectButton.text = "POVEZIVANJE..."
-        setStatus("Povezivanje s adapterom...", orange)
+        setStatus("Povezivanje BLE uređaja...", orange)
 
-        Thread {
-            var socket: BluetoothSocket? = null
+        try {
+            bluetoothGatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                device.connectGatt(
+                    this,
+                    false,
+                    gattCallback,
+                    BluetoothDevice.TRANSPORT_LE
+                )
+            } else {
+                device.connectGatt(this, false, gattCallback)
+            }
 
-            try {
-                try {
-                    socket =
-                        device.createRfcommSocketToServiceRecord(sppUuid)
-                    socket.connect()
-                } catch (firstError: Exception) {
-                    try {
-                        socket?.close()
-                    } catch (_: Exception) {
-                    }
+            if (bluetoothGatt == null) {
+                connecting = false
+                setStatus("Nije moguće otvoriti BLE vezu", orange)
+            }
 
-                    socket =
-                        device.createInsecureRfcommSocketToServiceRecord(sppUuid)
-                    socket.connect()
+        } catch (e: SecurityException) {
+            connecting = false
+            setStatus("Nedostaje Bluetooth dozvola", orange)
+        } catch (e: Exception) {
+            connecting = false
+            setStatus("BLE povezivanje nije uspjelo", orange)
+        }
+    }
+
+    private val gattCallback = object : BluetoothGattCallback() {
+
+        override fun onConnectionStateChange(
+            gatt: BluetoothGatt,
+            status: Int,
+            newState: Int
+        ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                runOnUiThread {
+                    connecting = false
+                    setStatus("BLE veza prekinuta: $status", orange)
+                    connectButton.text = "PONOVI BLE PRETRAGU"
+                }
+                closeGatt(gatt)
+                return
+            }
+
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                runOnUiThread {
+                    setStatus("BLE povezan — tražim servise...", green)
                 }
 
-                val connectedSocket =
-                    socket ?: throw IllegalStateException("Bluetooth socket nije otvoren")
+                try {
+                    gatt.discoverServices()
+                } catch (_: SecurityException) {
+                    runOnUiThread {
+                        setStatus("Nedostaje Bluetooth dozvola", orange)
+                    }
+                }
 
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                runOnUiThread {
+                    if (bluetoothGatt === gatt) {
+                        bluetoothGatt = null
+                        bleTransport?.close()
+                        bleTransport = null
+                        elmClient = null
+                        connecting = false
+                        busy = false
+                        connectButton.text = "PRONAĐI BLE ADAPTER"
+                        setStatus("BLE veza prekinuta", orange)
+                        refreshActionAvailability()
+                    }
+                }
+
+                closeGatt(gatt)
+            }
+        }
+
+        override fun onServicesDiscovered(
+            gatt: BluetoothGatt,
+            status: Int
+        ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                runOnUiThread {
+                    connecting = false
+                    setStatus("Nije moguće pročitati BLE servise", orange)
+                }
+                return
+            }
+
+            val characteristics = gatt.services.flatMap { service ->
+                service.characteristics.map { characteristic ->
+                    characteristic
+                }
+            }
+
+            val notifyCharacteristic = characteristics.firstOrNull {
+                val p = it.properties
+                (p and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ||
+                (p and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+            }
+
+            val writeCharacteristic = characteristics.firstOrNull {
+                val p = it.properties
+                (p and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ||
+                (p and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+            }
+
+            if (notifyCharacteristic == null || writeCharacteristic == null) {
+                runOnUiThread {
+                    connecting = false
+                    setStatus(
+                        "BLE servis pronađen, ali nema odgovarajućih RX/TX karakteristika",
+                        orange
+                    )
+                    outputInfo.text =
+                        "Adapter je BLE uređaj, ali njegove komunikacijske karakteristike nisu prepoznate. Potrebna je identifikacija njegovog konkretnog BLE protokola."
+                    connectButton.text = "PONOVI BLE PRETRAGU"
+                }
+                return
+            }
+
+            val transport = BleTransport(
+                gatt,
+                notifyCharacteristic,
+                writeCharacteristic
+            )
+
+            bleTransport = transport
+
+            try {
+                gatt.setCharacteristicNotification(
+                    notifyCharacteristic,
+                    true
+                )
+
+                val descriptor =
+                    notifyCharacteristic.getDescriptor(
+                        UUID.fromString(
+                            "00002902-0000-1000-8000-00805f9b34fb"
+                        )
+                    )
+
+                if (descriptor == null) {
+                    runOnUiThread {
+                        connecting = false
+                        setStatus("BLE notification descriptor nije pronađen", orange)
+                    }
+                    return
+                }
+
+                val notificationValue =
+                    if ((notifyCharacteristic.properties and
+                        BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0 &&
+                        (notifyCharacteristic.properties and
+                        BluetoothGattCharacteristic.PROPERTY_NOTIFY) == 0
+                    ) {
+                        BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                    } else {
+                        BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    }
+
+                if (Build.VERSION.SDK_INT >= 33) {
+                    gatt.writeDescriptor(descriptor, notificationValue)
+                } else {
+                    @Suppress("DEPRECATION")
+                    descriptor.value = notificationValue
+
+                    @Suppress("DEPRECATION")
+                    gatt.writeDescriptor(descriptor)
+                }
+
+            } catch (e: Exception) {
+                runOnUiThread {
+                    connecting = false
+                    setStatus("Ne mogu uključiti BLE obavijesti", orange)
+                }
+            }
+        }
+
+        override fun onDescriptorWrite(
+            gatt: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int
+        ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                runOnUiThread {
+                    connecting = false
+                    setStatus("BLE obavijesti nisu uključene", orange)
+                }
+                return
+            }
+
+            val transport = bleTransport ?: return
+
+            try {
                 val client = Elm327Client(
-                    connectedSocket.inputStream,
-                    connectedSocket.outputStream
+                    transport.inputStream,
+                    transport.outputStream
                 )
 
                 runOnUiThread {
-                    bluetoothSocket = connectedSocket
                     elmClient = client
                     connecting = false
                     connectButton.text = "ODSPoji ADAPTER"
-                    setStatus("Bluetooth spojen — pokrećem ELM327", green)
+                    setStatus("BLE komunikacija spremna — inicijaliziram ELM327", green)
                     refreshActionAvailability()
                 }
 
                 initializeAdapter(client)
 
             } catch (e: Exception) {
-                try {
-                    socket?.close()
-                } catch (_: Exception) {
-                }
-
                 runOnUiThread {
                     connecting = false
-                    bluetoothSocket = null
-                    elmClient = null
-                    connectButton.text = "POVEŽI ADAPTER"
-
-                    setStatus(
-                        "SPP veza nije uspjela. Možda je potreban BLE.",
-                        orange
-                    )
-
-                    outputInfo.text =
-                        "Povezivanje nije uspjelo: " +
-                        (e.message ?: "nepoznata greška") +
-                        "\n\nAko se Android-Vlink vidi u drugim aplikacijama, " +
-                        "to još ne potvrđuje da koristi klasični Bluetooth SPP. " +
-                        "Ako je BLE model, napravit ćemo BLE povezivanje."
-
-                    refreshActionAvailability()
+                    setStatus("Greška u BLE komunikaciji", orange)
                 }
             }
-        }.start()
+        }
+
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            val data = characteristic.value ?: return
+            bleTransport?.receive(data)
+        }
+
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray
+        ) {
+            bleTransport?.receive(value)
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            bleTransport?.writeCompleted(status)
+        }
+    }
+
+    private inner class BleTransport(
+        private val gatt: BluetoothGatt,
+        private val notifyCharacteristic: BluetoothGattCharacteristic,
+        private val writeCharacteristic: BluetoothGattCharacteristic
+    ) {
+
+        private val pipeInput = PipedInputStream(8192)
+        private val pipeOutput = PipedOutputStream(pipeInput)
+
+        private val writeLock = Object()
+
+        val inputStream: InputStream = pipeInput
+
+        val outputStream: OutputStream = object : OutputStream() {
+
+            override fun write(value: Int) {
+                write(byteArrayOf(value.toByte()))
+            }
+
+            override fun write(
+                bytes: ByteArray,
+                offset: Int,
+                length: Int
+            ) {
+                var position = offset
+                val end = offset + length
+
+                while (position < end) {
+                    val count = minOf(20, end - position)
+                    val chunk = bytes.copyOfRange(
+                        position,
+                        position + count
+                    )
+
+                    writeChunk(chunk)
+                    position += count
+                }
+            }
+
+            override fun flush() {
+                // BLE writes are sent immediately.
+            }
+        }
+
+        fun receive(data: ByteArray) {
+            try {
+                pipeOutput.write(data)
+                pipeOutput.flush()
+            } catch (_: Exception) {
+            }
+        }
+
+        fun writeCompleted(status: Int) {
+            synchronized(writeLock) {
+                writeLock.notifyAll()
+            }
+        }
+
+        private fun writeChunk(data: ByteArray) {
+            val properties = writeCharacteristic.properties
+
+            val withResponse =
+                (properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+
+            val writeType =
+                if (withResponse) {
+                    BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                } else {
+                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                }
+
+            try {
+                val started = if (Build.VERSION.SDK_INT >= 33) {
+                    gatt.writeCharacteristic(
+                        writeCharacteristic,
+                        data,
+                        writeType
+                    ) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    writeCharacteristic.writeType = writeType
+
+                    @Suppress("DEPRECATION")
+                    writeCharacteristic.value = data
+
+                    @Suppress("DEPRECATION")
+                    gatt.writeCharacteristic(writeCharacteristic)
+                }
+
+                if (!started) {
+                    throw IllegalStateException("BLE write nije prihvaćen")
+                }
+
+                if (withResponse) {
+                    synchronized(writeLock) {
+                        writeLock.wait(3000)
+                    }
+                } else {
+                    Thread.sleep(20)
+                }
+
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IllegalStateException("BLE slanje prekinuto", e)
+            }
+        }
+
+        fun close() {
+            try {
+                pipeInput.close()
+                pipeOutput.close()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun initializeAdapter(client: Elm327Client) {
@@ -553,7 +946,7 @@ class MainActivity : AppCompatActivity() {
                             "Napon: " + cleanResult(voltage)
 
                         setStatus(
-                            "Adapter spojen i ELM327 odgovara",
+                            "BLE i ELM327 komunikacija odgovaraju",
                             green
                         )
 
@@ -568,11 +961,11 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 runOnUiThread {
                     setStatus(
-                        "Bluetooth spojen, ali ELM327 ne odgovara",
+                        "BLE povezan, ali ELM327 ne odgovara",
                         orange
                     )
                     outputInfo.text =
-                        "Greška pri inicijalizaciji: " +
+                        "Greška inicijalizacije: " +
                         (e.message ?: "nepoznata greška")
                 }
             }
@@ -585,8 +978,8 @@ class MainActivity : AppCompatActivity() {
     ) {
         val client = elmClient
 
-        if (client == null || bluetoothSocket?.isConnected != true) {
-            setStatus("Prvo poveži adapter", orange)
+        if (client == null) {
+            setStatus("Prvo poveži BLE adapter", orange)
             return
         }
 
@@ -624,8 +1017,8 @@ class MainActivity : AppCompatActivity() {
     private fun readLiveData() {
         val client = elmClient
 
-        if (client == null || bluetoothSocket?.isConnected != true) {
-            setStatus("Prvo poveži adapter", orange)
+        if (client == null) {
+            setStatus("Prvo poveži BLE adapter", orange)
             return
         }
 
@@ -679,10 +1072,6 @@ class MainActivity : AppCompatActivity() {
                             Elm327Client.formatNumber(it) + " %"
                         } ?: "N/A"
                     )
-
-                    append(
-                        "\n\nDostupnost podataka ovisi o podršci vozila."
-                    )
                 }
 
                 runOnUiThread {
@@ -708,7 +1097,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Obrisati OBD-II greške?")
             .setMessage(
-                "Prije brisanja zabilježi sve kodove i uzrok kvara. " +
+                "Prije brisanja zabilježi kodove i uzrok kvara. " +
                 "Ova naredba može obrisati spremljene greške i zamrznute podatke."
             )
             .setNegativeButton("Odustani", null)
@@ -721,34 +1110,50 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disconnectAdapter() {
-        try {
-            bluetoothSocket?.close()
-        } catch (_: Exception) {
-        }
-
-        bluetoothSocket = null
-        elmClient = null
+        scanning = false
         connecting = false
         busy = false
 
-        if (::connectionStatus.isInitialized) {
-            setStatus("Adapter nije povezan", orange)
-            connectButton.text = "POVEŽI ADAPTER"
-            adapterInfo.text = "Verzija: —"
-            protocolInfo.text = "Protokol: —"
-            voltageInfo.text = "Napon: —"
-            outputInfo.text = "Poveži adapter za početak dijagnostike."
-            refreshActionAvailability()
+        mainHandler.removeCallbacks(scanTimeout)
+
+        try {
+            bluetoothAdapter?.bluetoothLeScanner?.stopScan(scanCallback)
+        } catch (_: Exception) {
+        }
+
+        bleTransport?.close()
+        bleTransport = null
+        elmClient = null
+
+        val gatt = bluetoothGatt
+        bluetoothGatt = null
+
+        try {
+            gatt?.disconnect()
+            gatt?.close()
+        } catch (_: Exception) {
+        }
+
+        connectButton.text = "PRONAĐI BLE ADAPTER"
+        adapterInfo.text = "Verzija: —"
+        protocolInfo.text = "Protokol: —"
+        voltageInfo.text = "Napon: —"
+        outputInfo.text = "Pronađi i poveži BLE adapter."
+        setStatus("BLE adapter nije povezan", orange)
+        refreshActionAvailability()
+    }
+
+    private fun closeGatt(gatt: BluetoothGatt) {
+        try {
+            gatt.close()
+        } catch (_: Exception) {
         }
     }
 
     private fun refreshActionAvailability() {
         if (!::actionContainer.isInitialized) return
 
-        val enabled =
-            elmClient != null &&
-            bluetoothSocket?.isConnected == true &&
-            !busy
+        val enabled = elmClient != null && !busy
 
         for (i in 0 until actionContainer.childCount) {
             actionContainer.getChildAt(i).isEnabled = enabled
@@ -759,7 +1164,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setStatus(message: String, color: Int) {
         if (::connectionStatus.isInitialized) {
-            connectionStatus.text = "●  " + message
+            connectionStatus.text = "●  $message"
             connectionStatus.setTextColor(color)
         }
     }
@@ -819,13 +1224,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(scanTimeout)
+
         try {
-            bluetoothSocket?.close()
+            bluetoothAdapter?.bluetoothLeScanner?.stopScan(scanCallback)
         } catch (_: Exception) {
         }
 
-        bluetoothSocket = null
+        bleTransport?.close()
+
+        try {
+            bluetoothGatt?.close()
+        } catch (_: Exception) {
+        }
+
+        bluetoothGatt = null
         elmClient = null
+
         super.onDestroy()
     }
 }
