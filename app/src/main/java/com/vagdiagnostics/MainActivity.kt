@@ -962,6 +962,9 @@ class MainActivity : AppCompatActivity() {
                 }
 
             try {
+                if (withResponse) {
+                    synchronized(writeLock) { lastWriteStatus = null }
+                }
                 val started = if (Build.VERSION.SDK_INT >= 33) {
                     gatt.writeCharacteristic(
                         writeCharacteristic,
@@ -985,7 +988,6 @@ class MainActivity : AppCompatActivity() {
 
                 if (withResponse) {
                     synchronized(writeLock) {
-                        lastWriteStatus = null
                         val deadline = System.currentTimeMillis() + 3000
                         while (lastWriteStatus == null) {
                             val remaining = deadline - System.currentTimeMillis()
