@@ -23,7 +23,7 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-
+run: gradle assembleDebug
       - name: Build Debug APK
         run: gradle assembleDebug
 
