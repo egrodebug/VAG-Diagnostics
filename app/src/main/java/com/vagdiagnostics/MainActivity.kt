@@ -1,16 +1,28 @@
 
 package com.vagdiagnostics
 
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
@@ -20,6 +32,25 @@ class MainActivity : AppCompatActivity() {
     private val white = Color.WHITE
     private val muted = Color.rgb(145, 158, 177)
     private val orange = Color.rgb(255, 184, 77)
+
+    private val sppUuid: UUID =
+        UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+
+    private var bluetoothSocket: BluetoothSocket? = null
+    private var connectionStatus: TextView? = null
+    private var connectButton: TextView? = null
+    private var connecting = false
+
+    private val permissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) {
+                connectAdapter()
+            } else {
+                showStatus("Bluetooth permission denied", orange)
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,7 +70,6 @@ class MainActivity : AppCompatActivity() {
         page.addView(space(18))
 
         addVehicleCard(page)
-
         page.addView(space(22))
 
         addSection(page, "01", "GENERAL DIAGNOSTICS",
@@ -150,18 +180,12 @@ class MainActivity : AppCompatActivity() {
 
         val footer = panel()
         footer.setPadding(dp(16), dp(16), dp(16), dp(16))
-        footer.addView(label(
-            "VAG DIAGNOSTICS",
-            13f, accent, true
-        ))
+        footer.addView(label("VAG DIAGNOSTICS", 13f, accent, true))
         footer.addView(space(6))
-        footer.addView(label(
-            "Created by Renato",
-            12f, muted, false
-        ))
+        footer.addView(label("Created by Renato", 12f, muted, false))
         footer.addView(space(8))
         footer.addView(label(
-            "Diagnostic functions will be enabled after compatibility and safety checks.",
+            "Bluetooth connection test only. ECU diagnostics are not active yet.",
             11f, muted, false
         ))
         page.addView(footer)
@@ -197,18 +221,29 @@ class MainActivity : AppCompatActivity() {
 
         box.addView(space(14))
 
-        val status = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        connectionStatus = label(
+            "●  Adapter not connected", 13f, orange, true
+        )
+        box.addView(connectionStatus)
+
+        box.addView(space(12))
+
+        connectButton = label(
+            "CONNECT ADAPTER", 13f, white, true
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(accent, 12)
+            setOnClickListener {
+                if (bluetoothSocket?.isConnected == true) {
+                    disconnectAdapter()
+                } else {
+                    connectAdapter()
+                }
+            }
         }
 
-        status.addView(label("●", 12f, orange, true))
-        status.addView(label(
-            "  Adapter not connected",
-            13f, orange, true
-        ))
-
-        box.addView(status)
+        box.addView(connectButton)
         box.addView(space(8))
         box.addView(label(
             "Vgate iCar Pro  •  Bluetooth 4.0",
@@ -216,6 +251,141 @@ class MainActivity : AppCompatActivity() {
         ))
 
         parent.addView(box)
+    }
+
+    private fun connectAdapter() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(
+                Manifest.permission.BLUETOOTH_CONNECT
+            )
+            return
+        }
+
+        try {
+            val manager = getSystemService(BluetoothManager::class.java)
+            val adapter = manager?.adapter
+
+            if (adapter == null) {
+                showStatus("Bluetooth is not supported", orange)
+                return
+            }
+
+            if (!adapter.isEnabled) {
+                showStatus("Turn on Bluetooth first", orange)
+                startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                return
+            }
+
+            val devices = adapter.bondedDevices
+                .filter { device ->
+                    val name = device.name?.lowercase() ?: ""
+                    name.contains("vlink") ||
+                    name.contains("vgate")
+                }
+
+            if (devices.isEmpty()) {
+                showStatus("Pair Android-Vlink in phone settings first", orange)
+
+                AlertDialog.Builder(this)
+                    .setTitle("Vgate adapter not paired")
+                    .setMessage(
+                        "Open Bluetooth settings and pair with Android-Vlink. " +
+                        "The usual PIN is 1234."
+                    )
+                    .setPositiveButton("Bluetooth settings") { _, _ ->
+                        startActivity(
+                            Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                        )
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                return
+            }
+
+            if (devices.size == 1) {
+                openConnection(devices.first())
+            } else {
+                val list = devices.toList()
+                AlertDialog.Builder(this)
+                    .setTitle("Select Vgate adapter")
+                    .setItems(
+                        list.map { it.name ?: "Bluetooth device" }
+                            .toTypedArray()
+                    ) { _, which ->
+                        openConnection(list[which])
+                    }
+                    .show()
+            }
+
+        } catch (e: SecurityException) {
+            showStatus("Bluetooth permission required", orange)
+        }
+    }
+
+    private fun openConnection(device: BluetoothDevice) {
+        if (connecting) return
+
+        connecting = true
+        showStatus("Connecting to adapter...", orange)
+        connectButton?.text = "CONNECTING..."
+
+        Thread {
+            var newSocket: BluetoothSocket? = null
+
+            try {
+                newSocket =
+                    device.createRfcommSocketToServiceRecord(sppUuid)
+
+                newSocket.connect()
+
+                bluetoothSocket = newSocket
+
+                runOnUiThread {
+                    connecting = false
+                    showStatus(
+                        "Bluetooth adapter connected",
+                        Color.rgb(65, 210, 135)
+                    )
+                    connectButton?.text = "DISCONNECT ADAPTER"
+                }
+
+            } catch (e: Exception) {
+                try {
+                    newSocket?.close()
+                } catch (_: Exception) {
+                }
+
+                runOnUiThread {
+                    connecting = false
+                    showStatus(
+                        "Connection failed. Check adapter and pairing.",
+                        orange
+                    )
+                    connectButton?.text = "CONNECT ADAPTER"
+                }
+            }
+        }.start()
+    }
+
+    private fun disconnectAdapter() {
+        try {
+            bluetoothSocket?.close()
+        } catch (_: Exception) {
+        }
+
+        bluetoothSocket = null
+        connecting = false
+
+        showStatus("Adapter disconnected", orange)
+        connectButton?.text = "CONNECT ADAPTER"
+    }
+
+    private fun showStatus(message: String, color: Int) {
+        connectionStatus?.text = "●  $message"
+        connectionStatus?.setTextColor(color)
     }
 
     private fun addSection(
@@ -231,15 +401,8 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        heading.addView(label(
-            number, 12f, accent, true
-        ))
-
-        val headingText = label(
-            "  $title", 13f, white, true
-        )
-        heading.addView(headingText)
-
+        heading.addView(label(number, 12f, accent, true))
+        heading.addView(label("  $title", 13f, white, true))
         parent.addView(heading)
         parent.addView(space(11))
 
@@ -252,37 +415,29 @@ class MainActivity : AppCompatActivity() {
 
             val marker = label("›", 25f, accent, true)
             marker.gravity = Gravity.CENTER
-
             box.addView(marker, LinearLayout.LayoutParams(dp(25), dp(42)))
 
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
             }
 
-            texts.addView(label(
-                item.first, 14f, white, true
-            ))
-
+            texts.addView(label(item.first, 14f, white, true))
             texts.addView(space(3))
-
-            texts.addView(label(
-                item.second, 11f, muted, false
-            ))
+            texts.addView(label(item.second, 11f, muted, false))
 
             box.addView(texts, LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
             ))
 
-            box.addView(label(
-                "SOON", 9f, muted, true
-            ))
+            box.addView(label("SOON", 9f, muted, true))
 
             val params = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
             params.bottomMargin = dp(7)
-
             parent.addView(box, params)
         }
     }
@@ -304,17 +459,13 @@ class MainActivity : AppCompatActivity() {
             text = value
             textSize = size
             setTextColor(color)
-            if (bold) {
-                setTypeface(typeface, Typeface.BOLD)
-            }
+            if (bold) setTypeface(typeface, Typeface.BOLD)
         }
     }
 
     private fun space(height: Int): View {
         return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                1, dp(height)
-            )
+            layoutParams = LinearLayout.LayoutParams(1, dp(height))
         }
     }
 
@@ -330,5 +481,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
+    }
+
+    override fun onDestroy() {
+        disconnectAdapter()
+        super.onDestroy()
     }
 }
