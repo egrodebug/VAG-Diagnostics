@@ -14,10 +14,12 @@ import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
-    private val bg = Color.rgb(10, 15, 24)
+    private val bg = Color.rgb(9, 14, 23)
     private val card = Color.rgb(22, 30, 43)
-    private val muted = Color.rgb(145, 158, 177)
     private val accent = Color.rgb(0, 174, 239)
+    private val white = Color.WHITE
+    private val muted = Color.rgb(145, 158, 177)
+    private val orange = Color.rgb(255, 184, 77)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,83 +29,142 @@ class MainActivity : AppCompatActivity() {
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(24))
+            setPadding(dp(18), dp(20), dp(18), dp(28))
             setBackgroundColor(bg)
         }
 
         page.addView(label("VAG DIAGNOSTICS", 12f, accent, true))
-        page.addView(space(6))
-        page.addView(label("Vehicle dashboard", 27f, Color.WHITE, true))
-        page.addView(space(20))
+        page.addView(space(5))
+        page.addView(label("Vehicle dashboard", 28f, white, true))
+        page.addView(space(18))
 
-        val vehicle = panel()
-        vehicle.setPadding(dp(18), dp(18), dp(18), dp(18))
+        addVehicleCard(page)
 
-        vehicle.addView(label("YOUR VEHICLE", 11f, muted, true))
-        vehicle.addView(space(8))
-        vehicle.addView(label("Audi A4 B9", 26f, Color.WHITE, true))
-        vehicle.addView(space(5))
-        vehicle.addView(label(
-            "2017  •  2.0 TDI quattro  •  140 kW",
-            13f, muted, false
-        ))
-        vehicle.addView(space(20))
+        page.addView(space(22))
 
-        val status = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        status.addView(label("●", 13f, Color.rgb(255, 184, 77), true))
-        status.addView(label(
-            "  Adapter not connected",
-            14f, Color.rgb(255, 199, 110), true
-        ))
-
-        vehicle.addView(status)
-        page.addView(vehicle)
-
-        page.addView(space(24))
-        page.addView(label("DIAGNOSTICS", 12f, muted, true))
-        page.addView(space(12))
-
-        addFeatureRow(page,
-            "⌕", "Full vehicle scan", "Scan control units",
-            "⌁", "Live data", "View sensor values"
+        addSection(page, "01", "GENERAL DIAGNOSTICS",
+            listOf(
+                "Full vehicle scan" to "Scan all available control units",
+                "Control units" to "Vehicle electronic modules",
+                "Fault codes" to "Read stored diagnostic errors",
+                "Clear fault codes" to "Clear eligible stored errors",
+                "Scan history" to "Previously saved vehicle scans",
+                "Vehicle information" to "Identification and ECU information"
+            )
         )
 
-        addFeatureRow(page,
-            "⚙", "Engine & DPF", "Engine information",
-            "▤", "Fault codes", "Read stored errors"
+        addSection(page, "02", "ENGINE & POWERTRAIN",
+            listOf(
+                "Live data" to "Real-time engine sensor values",
+                "Engine diagnostics" to "Engine control unit",
+                "Turbocharger" to "Boost pressure and turbo data",
+                "DPF" to "Diesel particulate filter data",
+                "EGR" to "Exhaust gas recirculation data",
+                "AdBlue / SCR" to "Selective catalytic reduction",
+                "Fuel system" to "Fuel pressure and injection data",
+                "Temperature sensors" to "Engine and exhaust temperatures",
+                "Lambda sensors" to "Oxygen sensor information",
+                "Exhaust system" to "Exhaust-related measurements"
+            )
         )
 
-        addFeatureRow(page,
-            "◷", "Service", "Maintenance information",
-            "▦", "Control units", "Vehicle modules"
+        addSection(page, "03", "ONECLICK FUNCTIONS",
+            listOf(
+                "Start / Stop" to "Available start-stop settings",
+                "Auto Hold" to "Available Auto Hold settings",
+                "Coming Home" to "Coming Home lighting",
+                "Leaving Home" to "Leaving Home lighting",
+                "Central locking" to "Locking and unlocking settings",
+                "Windows" to "Window convenience settings",
+                "Lighting" to "Exterior lighting options",
+                "Dashboard" to "Instrument display options",
+                "Mirrors" to "Mirror convenience settings",
+                "Acoustic signals" to "Available warning sounds"
+            )
         )
 
-        page.addView(space(15))
+        addSection(page, "04", "CODING & ADAPTATIONS",
+            listOf(
+                "Control unit coding" to "Supported ECU coding",
+                "Long coding" to "Long coding information",
+                "Adaptations" to "Available adaptation channels",
+                "Basic settings" to "Supported basic settings",
+                "Gateway installation list" to "Installed control units",
+                "Vehicle configuration" to "Vehicle equipment configuration"
+            )
+        )
 
-        val info = panel()
-        info.setPadding(dp(15), dp(14), dp(15), dp(14))
-        info.addView(label(
-            "SYSTEM STATUS",
-            11f, accent, true
+        addSection(page, "05", "SERVICE FUNCTIONS",
+            listOf(
+                "Oil service reset" to "Oil maintenance information",
+                "Inspection reset" to "Inspection interval",
+                "Electronic parking brake" to "EPB service functions",
+                "Brake system" to "Brake system information",
+                "Battery registration" to "Battery adaptation information",
+                "DPF service" to "Particulate filter service information",
+                "Steering angle" to "Steering angle sensor",
+                "Throttle adaptation" to "Throttle body information"
+            )
+        )
+
+        addSection(page, "06", "VEHICLE MODULES",
+            listOf(
+                "Engine ECU" to "Engine control module",
+                "Transmission" to "Gearbox control module",
+                "ABS / ESP" to "Braking and stability system",
+                "Airbag" to "Airbag control module",
+                "Gateway" to "CAN Gateway",
+                "Instrument cluster" to "Dashboard electronics",
+                "Central electronics" to "Vehicle electrical system",
+                "Climate control" to "Heating and air conditioning",
+                "Infotainment" to "Multimedia system",
+                "Parking assistance" to "Parking sensors and assistance",
+                "Steering assistance" to "Steering electronics",
+                "Comfort system" to "Comfort and convenience electronics"
+            )
+        )
+
+        addSection(page, "07", "SMART HEALTH MONITOR",
+            listOf(
+                "Vehicle health" to "Overall vehicle status",
+                "Battery monitoring" to "Battery voltage information",
+                "Engine temperature" to "Temperature monitoring",
+                "DPF monitoring" to "Available DPF measurements",
+                "Fault monitoring" to "Stored diagnostic faults",
+                "Maintenance tracking" to "Service information",
+                "Live dashboard" to "Selected live sensor values"
+            )
+        )
+
+        addSection(page, "08", "TOOLS & SETTINGS",
+            listOf(
+                "Bluetooth adapter" to "ELM327 connection settings",
+                "Adapter information" to "Adapter identification",
+                "Connection status" to "Communication status",
+                "App settings" to "Application preferences",
+                "About" to "VAG Diagnostics information"
+            )
+        )
+
+        page.addView(space(18))
+
+        val footer = panel()
+        footer.setPadding(dp(16), dp(16), dp(16), dp(16))
+        footer.addView(label(
+            "VAG DIAGNOSTICS",
+            13f, accent, true
         ))
-        info.addView(space(6))
-        info.addView(label(
-            "Bluetooth and diagnostic functions are not active yet.",
+        footer.addView(space(6))
+        footer.addView(label(
+            "Created by Renato",
             12f, muted, false
         ))
-        page.addView(info)
-
-        page.addView(space(24))
-        page.addView(label(
-            "Created by Renato",
+        footer.addView(space(8))
+        footer.addView(label(
+            "Diagnostic functions will be enabled after compatibility and safety checks.",
             11f, muted, false
-        ).apply {
-            gravity = Gravity.CENTER
-        })
+        ))
+        page.addView(footer)
 
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -113,58 +174,123 @@ class MainActivity : AppCompatActivity() {
         setContentView(scroll)
     }
 
-    private fun addFeatureRow(
-        parent: LinearLayout,
-        icon1: String,
-        title1: String,
-        sub1: String,
-        icon2: String,
-        title2: String,
-        sub2: String
-    ) {
-        val row = LinearLayout(this).apply {
+    private fun addVehicleCard(parent: LinearLayout) {
+        val box = panel()
+        box.setPadding(dp(17), dp(17), dp(17), dp(17))
+
+        box.addView(label("YOUR VEHICLE", 10f, muted, true))
+        box.addView(space(8))
+        box.addView(label("Audi A4 B9", 27f, white, true))
+        box.addView(space(5))
+        box.addView(label(
+            "2017  •  2.0 TDI quattro  •  140 kW",
+            12f, muted, false
+        ))
+        box.addView(space(18))
+
+        val line = View(this).apply {
+            setBackgroundColor(Color.rgb(45, 57, 73))
+        }
+        box.addView(line, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        ))
+
+        box.addView(space(14))
+
+        val status = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
 
-        row.addView(
-            featureCard(icon1, title1, sub1),
-            LinearLayout.LayoutParams(0, dp(120), 1f)
-        )
+        status.addView(label("●", 12f, orange, true))
+        status.addView(label(
+            "  Adapter not connected",
+            13f, orange, true
+        ))
 
-        row.addView(
-            View(this),
-            LinearLayout.LayoutParams(dp(10), 1)
-        )
+        box.addView(status)
+        box.addView(space(8))
+        box.addView(label(
+            "Vgate iCar Pro  •  Bluetooth 4.0",
+            11f, muted, false
+        ))
 
-        row.addView(
-            featureCard(icon2, title2, sub2),
-            LinearLayout.LayoutParams(0, dp(120), 1f)
-        )
-
-        parent.addView(row)
-        parent.addView(space(10))
+        parent.addView(box)
     }
 
-    private fun featureCard(
-        icon: String,
+    private fun addSection(
+        parent: LinearLayout,
+        number: String,
         title: String,
-        subtitle: String
-    ): LinearLayout {
-        return panel().apply {
-            setPadding(dp(13), dp(13), dp(10), dp(10))
+        items: List<Pair<String, String>>
+    ) {
+        parent.addView(space(20))
 
-            addView(label(icon, 23f, accent, true))
-            addView(space(6))
-            addView(label(title, 14f, Color.WHITE, true))
-            addView(space(3))
-            addView(label(subtitle, 11f, muted, false))
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        heading.addView(label(
+            number, 12f, accent, true
+        ))
+
+        val headingText = label(
+            "  $title", 13f, white, true
+        )
+        heading.addView(headingText)
+
+        parent.addView(heading)
+        parent.addView(space(11))
+
+        items.forEach { item ->
+            val box = panel().apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(13), dp(12), dp(13))
+            }
+
+            val marker = label("›", 25f, accent, true)
+            marker.gravity = Gravity.CENTER
+
+            box.addView(marker, LinearLayout.LayoutParams(dp(25), dp(42)))
+
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+
+            texts.addView(label(
+                item.first, 14f, white, true
+            ))
+
+            texts.addView(space(3))
+
+            texts.addView(label(
+                item.second, 11f, muted, false
+            ))
+
+            box.addView(texts, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ))
+
+            box.addView(label(
+                "SOON", 9f, muted, true
+            ))
+
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.bottomMargin = dp(7)
+
+            parent.addView(box, params)
         }
     }
 
     private fun panel(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(card, 16)
+            background = rounded(card, 15)
         }
     }
 
