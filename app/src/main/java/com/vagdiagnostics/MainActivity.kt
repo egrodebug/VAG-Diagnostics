@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
 
         page.addView(label("VAG DIAGNOSTICS", 12f, accent, true))
         page.addView(space(5))
-        page.addView(label("Vehicle dashboard", 28f, white, true))
+        page.addView(label("Vehicle Diagnostics", 28f, white, true))
         page.addView(space(18))
 
         addVehicleCard(page)
@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
 
         footer.addView(label("VAG DIAGNOSTICS", 12f, accent, true))
         footer.addView(space(5))
-        footer.addView(label("Created by Renato", 12f, muted, false))
+        footer.addView(label("Made by Renato", 12f, muted, true))
         footer.addView(space(5))
         footer.addView(label(
             "BLE connection • ELM327 • Audi A4 B9",
@@ -140,7 +140,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(17), dp(17), dp(17), dp(17))
         }
 
-        box.addView(label("YOUR VEHICLE", 10f, muted, true))
+        box.addView(label("CONNECTED VEHICLE", 10f, muted, true))
         box.addView(space(8))
         box.addView(label("Audi A4 B9", 27f, white, true))
         box.addView(space(5))
@@ -222,21 +222,21 @@ class MainActivity : AppCompatActivity() {
 
         box.addView(actionContainer)
 
-        addActionButton("PROČITAJ SPREMLJENE GREŠKE") {
-            runElmAction("Čitanje spremljenih grešaka...") {
-                it.storedFaultCodes()
+        addActionButton("SPREMLJENE GREŠKE  •  MODE 03") {
+            runElmAction("Čitanje spremljenih grešaka...") { client ->
+                formatDtcReport("Spremljene greške", client.storedFaultCodes())
             }
         }
 
-        addActionButton("PROČITAJ PRIVREMENE GREŠKE") {
-            runElmAction("Čitanje privremenih grešaka...") {
-                it.pendingFaultCodes()
+        addActionButton("PRIVREMENE GREŠKE  •  MODE 07") {
+            runElmAction("Čitanje privremenih grešaka...") { client ->
+                formatDtcReport("Privremene greške", client.pendingFaultCodes())
             }
         }
 
-        addActionButton("PROČITAJ TRAJNE GREŠKE") {
-            runElmAction("Čitanje trajnih grešaka...") {
-                it.permanentFaultCodes()
+        addActionButton("TRAJNE GREŠKE  •  MODE 0A") {
+            runElmAction("Čitanje trajnih grešaka...") { client ->
+                formatDtcReport("Trajne greške", client.permanentFaultCodes())
             }
         }
 
@@ -244,9 +244,12 @@ class MainActivity : AppCompatActivity() {
             readLiveData()
         }
 
-        addActionButton("IDENTIFIKACIJA VIN") {
-            runElmAction("Čitanje VIN-a...") {
-                it.vin()
+        addActionButton("IDENTIFIKACIJA VOZILA  •  VIN") {
+            runElmAction("Čitanje VIN-a...") { client ->
+                val raw = client.vin()
+                val vin = DiagnosticCodec.decodeVin(raw)
+                if (vin != null) "IDENTIFIKACIJA VOZILA\nVIN: $vin"
+                else "VIN nije vraćen u valjanom obliku.\nOdgovor adaptera: $raw"
             }
         }
 
@@ -1016,81 +1019,71 @@ class MainActivity : AppCompatActivity() {
 
     private fun readLiveData() {
         val client = elmClient
-
         if (client == null) {
             setStatus("Prvo poveži BLE adapter", orange)
             return
         }
-
         if (busy) return
-
         busy = true
-        outputInfo.text = "Čitam podatke motora..."
+        outputInfo.text = "Prikupljam podržane OBD-II parametre..."
         refreshActionAvailability()
-
         Thread {
             try {
-                val rpmRaw = client.rpm()
-                val speedRaw = client.speed()
-                val coolantRaw = client.coolantTemperature()
-                val loadRaw = client.engineLoad()
-                val throttleRaw = client.throttlePosition()
-
-                val rpm = Elm327Client.decodeRpm(rpmRaw)
-                val speed = Elm327Client.decodeSpeed(speedRaw)
-                val coolant = Elm327Client.decodeCoolant(coolantRaw)
-                val load =
-                    Elm327Client.decodePercentage(loadRaw, "4104")
-                val throttle =
-                    Elm327Client.decodePercentage(throttleRaw, "4111")
-
+                val values = DiagnosticCodec.readCommonPids(client)
                 val report = buildString {
-                    append("PODACI MOTORA\n")
-                    append("Okretaji: ")
-                    append(rpm?.toString() ?: "N/A")
-                    append(" o/min\n")
-
-                    append("Brzina: ")
-                    append(speed?.toString() ?: "N/A")
-                    append(" km/h\n")
-
-                    append("Temperatura rashladne tekućine: ")
-                    append(coolant?.toString() ?: "N/A")
-                    append(" °C\n")
-
-                    append("Opterećenje motora: ")
-                    append(
-                        load?.let {
-                            Elm327Client.formatNumber(it) + " %"
-                        } ?: "N/A"
-                    )
-                    append("\n")
-
-                    append("Položaj leptira: ")
-                    append(
-                        throttle?.let {
-                            Elm327Client.formatNumber(it) + " %"
-                        } ?: "N/A"
-                    )
+                    append("LIVE DATA  •  OBD-II\n")
+                    append("Dohvaćeni parametri: ${values.size}\n")
+                    append("────────────────────────\n")
+                    if (values.isEmpty()) {
+                        append("ECU nije vratio podržane standardne PID vrijednosti.\n")
+                        append("Provjeri kontakt, motor i odabrani protokol.")
+                    } else {
+                        values.forEach { item ->
+                            append(if (item.available) "● " else "○ ")
+                            append(item.name)
+                            append("\n")
+                            append("    ")
+                            append(item.value)
+                            append("   [PID 01")
+                            append(item.pid)
+                            append("]\n")
+                        }
+                    }
+                    append("\nNapomena: prikazani su samo PID-ovi koje ECU prijavi kao podržane.")
                 }
-
                 runOnUiThread {
                     outputInfo.text = report
                     busy = false
                     refreshActionAvailability()
                 }
-
             } catch (e: Exception) {
                 runOnUiThread {
-                    outputInfo.text =
-                        "Greška pri čitanju: " +
-                        (e.message ?: "nepoznata greška")
-
+                    outputInfo.text = "Greška pri čitanju podataka: ${e.message ?: "nepoznata greška"}"
                     busy = false
                     refreshActionAvailability()
                 }
             }
         }.start()
+    }
+
+    private fun formatDtcReport(title: String, raw: String): String {
+        val codes = DiagnosticCodec.decodeDtcs(raw)
+        if (codes.isEmpty()) {
+            val noData = raw.contains("NO DATA", true) ||
+                raw.contains("NODATA", true) || raw.isBlank()
+            return "$title\\n" +
+                if (noData) "ECU nije vratio kodove za ovaj način očitavanja. To ne znači da su svi moduli vozila bez grešaka.\\n\\nOdgovor: $raw"
+                else "Nisu prepoznati valjani DTC kodovi u odgovoru.\\n\\nSirovi odgovor adaptera:\\n$raw"
+        }
+        return buildString {
+            append("$title  •  ${codes.size}\\n")
+            append("────────────────────────\\n")
+            codes.forEach { code ->
+                append("$code\\n")
+                append("  ${DiagnosticCodec.dtcDescription(code)}\\n\\n")
+            }
+            append("Očitavanje je standardni OBD-II pristup motoru; ne predstavlja potpuni pregled svih VAG modula.")
+        }
     }
 
     private fun confirmClearCodes() {
