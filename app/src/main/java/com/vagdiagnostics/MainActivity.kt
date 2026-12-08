@@ -423,7 +423,101 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showFeatureCatalogue(section: String) {\n        val entries = when (section) {\n            "DIJAGNOSTIKA" -> VagFeatureCatalog.all.filter {\n                it.kind == FeatureKind.LIVE_DATA || it.category == "Instrumenti"\n            }\n            "MOTOR I POGON" -> VagFeatureCatalog.all.filter {\n                it.category.startsWith("Motor") || it.category.startsWith("Mjenjač") ||\n                    it.category.startsWith("Kočnice")\n            }\n            "VAG FUNKCIJE" -> VagFeatureCatalog.all.filter {\n                it.kind == FeatureKind.CODING || it.kind == FeatureKind.ADAPTATION ||\n                    it.kind == FeatureKind.RETROFIT\n            }\n            else -> VagFeatureCatalog.all.filter {\n                it.kind == FeatureKind.SERVICE || it.category.contains("Akumulator") ||\n                    it.category.contains("Servis")\n            }\n        }\n\n        val content = LinearLayout(this).apply {\n            orientation = LinearLayout.VERTICAL\n            setPadding(dp(16), dp(8), dp(16), dp(16))\n        }\n        val intro = panel().apply {\n            setPadding(dp(15), dp(14), dp(15), dp(14))\n            addView(label("PREGLED FUNKCIJA", 10f, accent, true))\n            addView(space(6))\n            addView(label(\n                "Ovdje su grupirane funkcije za tvoje vozilo. Dostupnost se potvrđuje iz stvarnog odgovora odgovarajućeg modula.",\n                12f, white, false\n            ))\n            addView(space(7))\n            addView(label(\n                "Nema lažnih vrijednosti ni nasumičnih naredbi. Funkcije kodiranja ostaju zaključane dok se ne očita točan ECU i izvorna postavka.",\n                10f, muted, false\n            ))\n        }\n        content.addView(intro, matchWidth())\n\n        entries.forEach { feature ->\n            content.addView(space(10))\n            val routine = VagFunctionRegistry.routine(feature.id)\n            val moduleText = routine?.targetModules?.joinToString(" • ")\n                ?: feature.likelyModules.joinToString(" • ")\n            val kindText = when (feature.kind) {\n                FeatureKind.LIVE_DATA -> "PODACI UŽIVO"\n                FeatureKind.CODING -> "KODIRANJE"\n                FeatureKind.ADAPTATION -> "ADAPTACIJA"\n                FeatureKind.SERVICE -> "SERVISNI POSTUPAK"\n                FeatureKind.RETROFIT -> "DODATNA OPREMA"\n            }\n            val riskText = when (feature.risk) {\n                FeatureRisk.LOW -> "NIZAK RIZIK"\n                FeatureRisk.MEDIUM -> "SREDNJI RIZIK"\n                FeatureRisk.HIGH -> "VISOK RIZIK"\n            }\n            val item = panel().apply {\n                setPadding(dp(14), dp(13), dp(14), dp(13))\n                addView(label(feature.name, 15f, white, true))\n                addView(space(5))\n                addView(label(feature.description, 11f, muted, false))\n                addView(space(9))\n                val meta = LinearLayout(this@MainActivity).apply {\n                    orientation = LinearLayout.HORIZONTAL\n                    gravity = Gravity.CENTER_VERTICAL\n                }\n                meta.addView(label(kindText, 9f, accent, true))\n                meta.addView(label("   •   $riskText", 9f, muted, true))\n                addView(meta)\n                addView(space(5))\n                addView(label("MODUL: $moduleText", 10f, white, false))\n                addView(space(8))\n                addView(label("ČEKA PROVJERU NA VOZILU", 9f, orange, true))\n                addView(space(4))\n                addView(label(\n                    "Potrebno je potvrditi točan modul, verziju softvera i podržane podatke prije aktivacije.",\n                    10f, muted, false\n                ))\n            }\n            content.addView(item, matchWidth())\n        }\n\n        val scroll = ScrollView(this).apply {\n            isFillViewport = false\n            isVerticalScrollBarEnabled = true\n            addView(content)\n        }\n        AlertDialog.Builder(this)\n            .setTitle(section)\n            .setView(scroll)\n            .setPositiveButton("ZATVORI", null)\n            .show()\n    }\n\n    private fun requestBlePermissions() {
+    private fun showFeatureCatalogue(section: String) {
+        val entries = when (section) {
+            "DIJAGNOSTIKA" -> VagFeatureCatalog.all.filter {
+                it.kind == FeatureKind.LIVE_DATA || it.category == "Instrumenti"
+            }
+            "MOTOR I POGON" -> VagFeatureCatalog.all.filter {
+                it.category.startsWith("Motor") || it.category.startsWith("Mjenjač") ||
+                    it.category.startsWith("Kočnice")
+            }
+            "VAG FUNKCIJE" -> VagFeatureCatalog.all.filter {
+                it.kind == FeatureKind.CODING || it.kind == FeatureKind.ADAPTATION ||
+                    it.kind == FeatureKind.RETROFIT
+            }
+            else -> VagFeatureCatalog.all.filter {
+                it.kind == FeatureKind.SERVICE || it.category.contains("Akumulator") ||
+                    it.category.contains("Servis")
+            }
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(16))
+        }
+        val intro = panel().apply {
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            addView(label("PREGLED FUNKCIJA", 10f, accent, true))
+            addView(space(6))
+            addView(label(
+                "Ovdje su grupirane funkcije za tvoje vozilo. Dostupnost se potvrđuje iz stvarnog odgovora odgovarajućeg modula.",
+                12f, white, false
+            ))
+            addView(space(7))
+            addView(label(
+                "Nema lažnih vrijednosti ni nasumičnih naredbi. Funkcije kodiranja ostaju zaključane dok se ne očita točan ECU i izvorna postavka.",
+                10f, muted, false
+            ))
+        }
+        content.addView(intro, matchWidth())
+
+        entries.forEach { feature ->
+            content.addView(space(10))
+            val routine = VagFunctionRegistry.routine(feature.id)
+            val moduleText = routine?.targetModules?.joinToString(" • ")
+                ?: feature.likelyModules.joinToString(" • ")
+            val kindText = when (feature.kind) {
+                FeatureKind.LIVE_DATA -> "PODACI UŽIVO"
+                FeatureKind.CODING -> "KODIRANJE"
+                FeatureKind.ADAPTATION -> "ADAPTACIJA"
+                FeatureKind.SERVICE -> "SERVISNI POSTUPAK"
+                FeatureKind.RETROFIT -> "DODATNA OPREMA"
+            }
+            val riskText = when (feature.risk) {
+                FeatureRisk.LOW -> "NIZAK RIZIK"
+                FeatureRisk.MEDIUM -> "SREDNJI RIZIK"
+                FeatureRisk.HIGH -> "VISOK RIZIK"
+            }
+            val item = panel().apply {
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                addView(label(feature.name, 15f, white, true))
+                addView(space(5))
+                addView(label(feature.description, 11f, muted, false))
+                addView(space(9))
+                val meta = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                meta.addView(label(kindText, 9f, accent, true))
+                meta.addView(label("   •   $riskText", 9f, muted, true))
+                addView(meta)
+                addView(space(5))
+                addView(label("MODUL: $moduleText", 10f, white, false))
+                addView(space(8))
+                addView(label("ČEKA PROVJERU NA VOZILU", 9f, orange, true))
+                addView(space(4))
+                addView(label(
+                    "Potrebno je potvrditi točan modul, verziju softvera i podržane podatke prije aktivacije.",
+                    10f, muted, false
+                ))
+            }
+            content.addView(item, matchWidth())
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            addView(content)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(section)
+            .setView(scroll)
+            .setPositiveButton("ZATVORI", null)
+            .show()
+    }
+
+    private fun requestBlePermissions() {
         val required = mutableListOf<String>()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
