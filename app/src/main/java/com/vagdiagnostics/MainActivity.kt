@@ -723,33 +723,44 @@ class MainActivity : AppCompatActivity() {
                 return
             }
 
-            val characteristics = gatt.services.flatMap { service ->
-                service.characteristics.map { characteristic ->
-                    characteristic
-                }
+            // Prefer the known Vgate iCar Pro BLE 4.0 / Android-Vlink GATT profile.
+            // Do not select arbitrary first characteristics from unrelated services.
+            val vgateServiceId = UUID.fromString("e7810a71-73ae-499d-8c15-faa9aef0c3f2")
+            val vgateCharacteristicId = UUID.fromString("bef8d6c9-9c21-4c9e-b632-bd58c1009f9f")
+            val vgateService = gatt.getService(vgateServiceId)
+            val vgateCharacteristic = vgateService?.getCharacteristic(vgateCharacteristicId)
+            val preferred = vgateCharacteristic?.takeIf { characteristic ->
+                val p = characteristic.properties
+                val canReceive = (p and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ||
+                    (p and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+                val canSend = (p and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ||
+                    (p and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                canReceive && canSend
             }
-
-            val notifyCharacteristic = characteristics.firstOrNull {
+            val serviceCharacteristics = vgateService?.characteristics
+                ?: gatt.services.flatMap { it.characteristics }
+            val notifyCharacteristic = preferred ?: serviceCharacteristics.firstOrNull {
                 val p = it.properties
                 (p and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ||
-                (p and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+                    (p and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
             }
-
-            val writeCharacteristic = characteristics.firstOrNull {
+            val writeCharacteristic = preferred ?: serviceCharacteristics.firstOrNull {
                 val p = it.properties
                 (p and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ||
-                (p and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                    (p and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
             }
-
             if (notifyCharacteristic == null || writeCharacteristic == null) {
+                val discovered = gatt.services.joinToString("\\n") { svc ->
+                    "Service " + svc.uuid + ": " + svc.characteristics.joinToString { ch ->
+                        ch.uuid.toString() + " [properties=" + ch.properties + "]"
+                    }
+                }
                 runOnUiThread {
                     connecting = false
-                    setStatus(
-                        "BLE servis pronađen, ali nema odgovarajućih RX/TX karakteristika",
-                        orange
-                    )
-                    outputInfo.text =
-                        "Adapter je BLE uređaj, ali njegove komunikacijske karakteristike nisu prepoznate. Potrebna je identifikacija njegovog konkretnog BLE protokola."
+                    setStatus("BLE uređaj je povezan, ali ELM kanal nije pronađen", orange)
+                    outputInfo.text = "Nije pronađen kompatibilan RX/TX kanal. Vgate profil: " +
+                        vgateServiceId + " / " + vgateCharacteristicId +
+                        "\\n\\nPronađeni GATT servisi:\\n" + discovered
                     connectButton.text = "PONOVI BLE PRETRAGU"
                 }
                 return
