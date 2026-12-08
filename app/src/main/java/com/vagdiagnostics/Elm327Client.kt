@@ -1,4 +1,3 @@
-
 package com.vagdiagnostics
 
 import java.io.InputStream
@@ -9,81 +8,51 @@ class Elm327Client(
     private val input: InputStream,
     private val output: OutputStream
 ) {
-
     @Synchronized
-    fun command(
-        command: String,
-        timeoutMs: Long = 4000
-    ): String {
-
-        output.write((command.trim() + "\r").toByteArray(Charsets.US_ASCII))
+    fun command(command: String, timeoutMs: Long = 4500): String {
+        val normalized = command.trim().uppercase(Locale.US)
+        require(normalized.matches(Regex("[0-9A-Z ]{1,32}"))) { "Neispravna ELM naredba" }
+        output.write((normalized + "\r").toByteArray(Charsets.US_ASCII))
         output.flush()
 
         val response = StringBuilder()
         val buffer = ByteArray(256)
         val start = System.currentTimeMillis()
-
+        var lastDataAt = 0L
         while (System.currentTimeMillis() - start < timeoutMs) {
             val available = input.available()
-
             if (available > 0) {
-                val count = input.read(
-                    buffer,
-                    0,
-                    minOf(buffer.size, available)
-                )
-
+                val count = input.read(buffer, 0, minOf(buffer.size, available))
                 if (count > 0) {
-                    response.append(
-                        String(buffer, 0, count, Charsets.US_ASCII)
-                    )
-
+                    response.append(String(buffer, 0, count, Charsets.US_ASCII))
+                    lastDataAt = System.currentTimeMillis()
                     if (response.contains(">")) break
                 }
             } else {
-                Thread.sleep(20)
+                if (lastDataAt > 0 && System.currentTimeMillis() - lastDataAt > 250) break
+                Thread.sleep(15)
             }
         }
-
         return response.toString()
             .replace(">", "")
             .replace("\r", "\n")
+            .replace(Regex("[\\t ]+"), " ")
             .trim()
     }
 
     fun initialize(): String {
-        val commands = listOf(
-            "ATZ",
-            "ATE0",
-            "ATL0",
-            "ATS0",
-            "ATH0",
-            "ATSP0"
-        )
-
-        val results = StringBuilder()
-
-        for (cmd in commands) {
-            results.append("$cmd\n")
-            results.append(command(cmd, 6000))
-            results.append("\n\n")
-        }
-
-        return results.toString()
+        val commands = listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATAT2", "ATSP0")
+        return commands.joinToString("\n") { cmd -> "$cmd\n${command(cmd, 6500)}" }
     }
 
     fun adapterVersion() = command("ATI")
     fun protocol() = command("ATDP")
     fun voltage() = command("ATRV")
-
-    fun vin() = command("0902", 10000)
-
-    fun storedFaultCodes() = command("03", 10000)
-    fun pendingFaultCodes() = command("07", 10000)
-    fun permanentFaultCodes() = command("0A", 10000)
-
+    fun vin() = command("0902", 12000)
+    fun storedFaultCodes() = command("03", 12000)
+    fun pendingFaultCodes() = command("07", 12000)
+    fun permanentFaultCodes() = command("0A", 12000)
     fun supportedPids() = command("0100")
-
     fun rpm() = command("010C")
     fun speed() = command("010D")
     fun coolantTemperature() = command("0105")
@@ -94,68 +63,23 @@ class Elm327Client(
     fun fuelPressure() = command("010A")
     fun readiness() = command("0101")
 
-    fun liveData(): Map<String, String> {
-        return linkedMapOf(
-            "Engine RPM" to rpm(),
-            "Vehicle speed" to speed(),
-            "Coolant temperature" to coolantTemperature(),
-            "Intake temperature" to intakeTemperature(),
-            "Engine load" to engineLoad(),
-            "Throttle position" to throttlePosition(),
-            "MAF air flow" to mafAirFlow()
-        )
-    }
-
     companion object {
-
-        private fun bytes(
-            response: String,
-            header: String
-        ): List<Int> {
-
-            val clean = response
-                .uppercase(Locale.US)
-                .replace(Regex("[^0-9A-F]"), "")
-
+        private fun bytes(response: String, header: String): List<Int> {
+            val clean = response.uppercase(Locale.US).replace(Regex("[^0-9A-F]"), "")
             val index = clean.indexOf(header)
-
             if (index < 0) return emptyList()
-
-            val data = clean.substring(index + header.length)
-
-            if (data.length < 2) return emptyList()
-
-            return data.chunked(2)
-                .filter { it.length == 2 }
-                .mapNotNull { it.toIntOrNull(16) }
+            return clean.substring(index + header.length).chunked(2)
+                .takeWhile { it.length == 2 }.mapNotNull { it.toIntOrNull(16) }
         }
 
         fun decodeRpm(response: String): Int? {
             val b = bytes(response, "410C")
-            if (b.size < 2) return null
-            return (b[0] * 256 + b[1]) / 4
+            return if (b.size < 2) null else (b[0] * 256 + b[1]) / 4
         }
-
-        fun decodeSpeed(response: String): Int? {
-            return bytes(response, "410D").firstOrNull()
-        }
-
-        fun decodeCoolant(response: String): Int? {
-            return bytes(response, "4105")
-                .firstOrNull()?.minus(40)
-        }
-
-        fun decodePercentage(
-            response: String,
-            header: String
-        ): Double? {
-            return bytes(response, header)
-                .firstOrNull()
-                ?.let { it * 100.0 / 255.0 }
-        }
-
-        fun formatNumber(value: Double): String {
-            return String.format(Locale.US, "%.1f", value)
-        }
+        fun decodeSpeed(response: String) = bytes(response, "410D").firstOrNull()
+        fun decodeCoolant(response: String) = bytes(response, "4105").firstOrNull()?.minus(40)
+        fun decodePercentage(response: String, header: String): Double? =
+            bytes(response, header).firstOrNull()?.let { it * 100.0 / 255.0 }
+        fun formatNumber(value: Double) = String.format(Locale.US, "%.1f", value)
     }
 }
