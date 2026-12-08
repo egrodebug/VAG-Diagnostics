@@ -1,94 +1,208 @@
 
 package com.vagdiagnostics
 
-import android.os.Bundle
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
+    private val bg = Color.rgb(10, 15, 24)
+    private val card = Color.rgb(22, 30, 43)
+    private val muted = Color.rgb(145, 158, 177)
+    private val accent = Color.rgb(0, 174, 239)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 32, 24, 20)
-            setBackgroundColor(Color.rgb(15, 25, 40))
+            setPadding(dp(20), dp(20), dp(20), dp(24))
+            setBackgroundColor(bg)
         }
 
-        val title = TextView(this).apply {
-            text = "VAG DIAGNOSTICS"
-            textSize = 27f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
+        page.addView(label("VAG DIAGNOSTICS", 12f, accent, true))
+        page.addView(space(6))
+        page.addView(label("Vehicle dashboard", 27f, Color.WHITE, true))
+        page.addView(space(20))
+
+        val vehicle = panel()
+        vehicle.setPadding(dp(18), dp(18), dp(18), dp(18))
+
+        vehicle.addView(label("YOUR VEHICLE", 11f, muted, true))
+        vehicle.addView(space(8))
+        vehicle.addView(label("Audi A4 B9", 26f, Color.WHITE, true))
+        vehicle.addView(space(5))
+        vehicle.addView(label(
+            "2017  •  2.0 TDI quattro  •  140 kW",
+            13f, muted, false
+        ))
+        vehicle.addView(space(20))
+
+        val status = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
 
-        val subtitle = TextView(this).apply {
-            text = "Professional vehicle diagnostics"
-            textSize = 15f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-        }
+        status.addView(label("●", 13f, Color.rgb(255, 184, 77), true))
+        status.addView(label(
+            "  Adapter not connected",
+            14f, Color.rgb(255, 199, 110), true
+        ))
 
-        val status = TextView(this).apply {
-            text = "\nADAPTER STATUS\nNot connected"
-            textSize = 18f
-            setTextColor(Color.rgb(255, 190, 70))
-            gravity = Gravity.CENTER
-            setPadding(12, 32, 12, 32)
-        }
+        vehicle.addView(status)
+        page.addView(vehicle)
 
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(status)
+        page.addView(space(24))
+        page.addView(label("DIAGNOSTICS", 12f, muted, true))
+        page.addView(space(12))
 
-        val sections = listOf(
-            "FULL VEHICLE SCAN",
-            "LIVE DATA",
-            "DPF / EGR / ADBLUE",
-            "ONECLICK FUNCTIONS",
-            "CODING & ADAPTATIONS",
-            "SERVICE FUNCTIONS",
-            "SMART HEALTH MONITOR"
+        addFeatureRow(page,
+            "⌕", "Full vehicle scan", "Scan control units",
+            "⌁", "Live data", "View sensor values"
         )
 
-        sections.forEach { section ->
-            val item = TextView(this).apply {
-                text = section
-                textSize = 16f
-                setTextColor(Color.WHITE)
-                setPadding(16, 18, 16, 18)
-                setBackgroundColor(Color.rgb(29, 48, 70))
+        addFeatureRow(page,
+            "⚙", "Engine & DPF", "Engine information",
+            "▤", "Fault codes", "Read stored errors"
+        )
+
+        addFeatureRow(page,
+            "◷", "Service", "Maintenance information",
+            "▦", "Control units", "Vehicle modules"
+        )
+
+        page.addView(space(15))
+
+        val info = panel()
+        info.setPadding(dp(15), dp(14), dp(15), dp(14))
+        info.addView(label(
+            "SYSTEM STATUS",
+            11f, accent, true
+        ))
+        info.addView(space(6))
+        info.addView(label(
+            "Bluetooth and diagnostic functions are not active yet.",
+            12f, muted, false
+        ))
+        page.addView(info)
+
+        page.addView(space(24))
+        page.addView(label(
+            "Created by Renato",
+            11f, muted, false
+        ).apply {
+            gravity = Gravity.CENTER
+        })
+
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(page)
+        }
+
+        setContentView(scroll)
+    }
+
+    private fun addFeatureRow(
+        parent: LinearLayout,
+        icon1: String,
+        title1: String,
+        sub1: String,
+        icon2: String,
+        title2: String,
+        sub2: String
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        row.addView(
+            featureCard(icon1, title1, sub1),
+            LinearLayout.LayoutParams(0, dp(120), 1f)
+        )
+
+        row.addView(
+            View(this),
+            LinearLayout.LayoutParams(dp(10), 1)
+        )
+
+        row.addView(
+            featureCard(icon2, title2, sub2),
+            LinearLayout.LayoutParams(0, dp(120), 1f)
+        )
+
+        parent.addView(row)
+        parent.addView(space(10))
+    }
+
+    private fun featureCard(
+        icon: String,
+        title: String,
+        subtitle: String
+    ): LinearLayout {
+        return panel().apply {
+            setPadding(dp(13), dp(13), dp(10), dp(10))
+
+            addView(label(icon, 23f, accent, true))
+            addView(space(6))
+            addView(label(title, 14f, Color.WHITE, true))
+            addView(space(3))
+            addView(label(subtitle, 11f, muted, false))
+        }
+    }
+
+    private fun panel(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(card, 16)
+        }
+    }
+
+    private fun label(
+        value: String,
+        size: Float,
+        color: Int,
+        bold: Boolean
+    ): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) {
+                setTypeface(typeface, Typeface.BOLD)
             }
-
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            params.setMargins(0, 6, 0, 6)
-            root.addView(item, params)
         }
+    }
 
-        val footer = TextView(this).apply {
-            text = "Created by Renato"
-            textSize = 12f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.END
-            setPadding(0, 20, 0, 0)
-        }
-
-        root.addView(
-            footer,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+    private fun space(height: Int): View {
+        return View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                1, dp(height)
             )
-        )
+        }
+    }
 
-        setContentView(root)
+    private fun rounded(
+        color: Int,
+        radius: Int
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 }
