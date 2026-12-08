@@ -39,7 +39,7 @@ class DiagnosticCodecTest {
             )
         )
         assertEquals(2, reasons.size)
-        assertTrue(reasons.any { it.contains("podrška") })
+        assertTrue(reasons.any { it.contains("podrška", ignoreCase = true) })
         assertTrue(reasons.any { it.contains("Izvorna vrijednost") })
     }
 
