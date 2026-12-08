@@ -275,6 +275,25 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        addActionButton("VAG UDS  •  IDENTIFIKACIJA ECU-a MOTORA") {
+            runElmAction("Čitanje identifikacijskih DID-ova ECU-a motora preko UDS-a...") { client ->
+                val identity = VagUdsClient(client).readEngineIdentity()
+                buildString {
+                    append("VAG UDS — ECU MOTORA\\n")
+                    append("CAN zahtjev: ${identity.requestId}  •  odgovor: ${identity.responseId}\\n")
+                    append("VIN (F190): ${identity.vin ?: "nije vraćen"}\\n")
+                    append("Broj dijela (F187): ${identity.sparePartNumber ?: "nije vraćen"}\\n")
+                    append("Verzija softvera (F189): ${identity.softwareVersion ?: "nije vraćena"}\\n")
+                    append("Identifikacija ECU-a (F197): ${identity.ecuName ?: "nije vraćena"}\\n\\n")
+                    append("Sirovi odgovori:\\n")
+                    identity.rawResponses.forEach { (did, value) ->
+                        append("$did: ${if (value.isBlank()) "bez pozitivnog odgovora" else value}\\n")
+                    }
+                    append("\\nOvo je samo read-only identifikacija motornog ECU-a; ne mijenja kodiranje ni adaptacije.")
+                }
+            }
+        }
+
         addActionButton("OBRIŠI OBD-II GREŠKE") {
             confirmClearCodes()
         }
