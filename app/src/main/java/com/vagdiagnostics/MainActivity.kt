@@ -106,7 +106,7 @@ class MainActivity : AppCompatActivity() {
         }
         brand.addView(label("VAG DIAGNOSTICS", 11f, accent, true))
         brand.addView(space(3))
-        brand.addView(label("Vehicle diagnostics", 23f, white, true))
+        brand.addView(label("Dijagnostika vozila", 23f, white, true))
         topBar.addView(brand, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val versionPill = TextView(this).apply {
             text = "BETA"
@@ -162,7 +162,7 @@ class MainActivity : AppCompatActivity() {
             ).apply { cornerRadius = dp(18).toFloat() }
         }
 
-        box.addView(label("CONNECTED VEHICLE  /  VAG PLATFORM", 10f, Color.rgb(151, 210, 235), true))
+        box.addView(label("MOJE VOZILO  /  VAG PLATFORM", 10f, Color.rgb(151, 210, 235), true))
         box.addView(space(8))
         box.addView(label("Audi A4 B9", 27f, white, true))
         box.addView(space(5))
@@ -209,7 +209,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(15), dp(14), dp(15), dp(14))
         }
 
-        box.addView(label("ADAPTER INFORMATION", 11f, accent, true))
+        box.addView(label("STATUS ADAPTERA", 11f, accent, true))
         box.addView(space(9))
 
         adapterInfo = label("Verzija: —", 12f, white, false)
@@ -230,10 +230,10 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
         }
 
-        box.addView(label("OBD-II DIAGNOSTICS", 13f, accent, true))
+        box.addView(label("DIJAGNOSTIKA MOTORA", 13f, accent, true))
         box.addView(space(5))
         box.addView(label(
-            "Osnovne funkcije standardnog OBD-II protokola",
+            "Greške, identifikacija i stvarni podaci koje ECU šalje",
             10f, muted, false
         ))
         box.addView(space(12))
@@ -334,12 +334,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun addFeatureSections(parent: LinearLayout) {
         parent.addView(space(22))
-        parent.addView(label("ISTRAŽI MOGUĆNOSTI", 11f, accent, true))
+        parent.addView(label("FUNKCIJE VOZILA", 11f, accent, true))
         parent.addView(space(5))
-        parent.addView(label("Sve funkcije na jednom mjestu", 19f, white, true))
+        parent.addView(label("Dijagnostika i prilagodbe", 19f, white, true))
         parent.addView(space(5))
         parent.addView(label(
-            "Prikaz i dostupnost ovise o odgovoru upravljačkih jedinica u vozilu.",
+            "Svaka funkcija mora biti potvrđena na stvarnom upravljačkom modulu.",
             11f, muted, false
         ))
         parent.addView(space(13))
