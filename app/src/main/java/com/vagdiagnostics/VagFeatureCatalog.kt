@@ -72,7 +72,8 @@ object VagFeatureCatalog {
         f("brakes.epb_service","Kočnice / Servis","EPB Brake Pad Service","Servisni način električne parkirne kočnice.",FeatureKind.SERVICE,FeatureRisk.HIGH,listOf("03 - ABS","53 - Parking Brake"),listOf("Točan EPB/ABS modul i tvornički servisni postupak")),
         f("battery.registration","Elektrika / Akumulator","Battery Registration","Registracija zamijenjenog akumulatora i odgovarajućih podataka.",FeatureKind.SERVICE,FeatureRisk.MEDIUM,listOf("19 - CAN Gateway","61 - Battery Regulation"),listOf("Ispravan tip, kapacitet i tehnologija akumulatora")),
         f("service.interval","Servis","Service Interval Reset","Reset servisnog intervala nakon obavljenog servisa.",FeatureKind.SERVICE,FeatureRisk.MEDIUM,listOf("17 - Instruments","SRI"),listOf("Servis mora stvarno biti obavljen")),
-        f("steering.calibration","Servis","Steering Angle Calibration","Kalibracija senzora kuta upravljača prema tvorničkom postupku.",FeatureKind.SERVICE,FeatureRisk.HIGH,listOf("03 - ABS","44 - Steering Assist"),listOf("Uvjeti vozila i točan servisni postupak"))
+        f("steering.calibration","Servis","Steering Angle Calibration","Kalibracija senzora kuta upravljača prema tvorničkom postupku.",FeatureKind.SERVICE,FeatureRisk.HIGH,listOf("03 - ABS","44 - Steering Assist"),listOf("Uvjeti vozila i točan servisni postupak")),
+        f("tpms.live","Gume / TPMS","Tlak u gumama (TPMS)","Pokušaj očitanja tlaka, temperature, ID-a senzora i stanja svakog kotača iz TPMS/ABS modula. Kod indirektnog TPMS-a pojedinačni tlakovi možda nisu dostupni.",FeatureKind.LIVE_DATA,FeatureRisk.LOW,listOf("65 - Tire Pressure","03 - ABS Brakes","19 - CAN Gateway"),listOf("Identificiran TPMS sustav; podržani mjerni podaci; senzori i modul moraju izlagati stvarne vrijednosti"))
     )
 
     fun byCategory(category: String): List<VagFeature> = all.filter { it.category == category }
