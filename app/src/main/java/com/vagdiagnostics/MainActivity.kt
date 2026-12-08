@@ -898,6 +898,7 @@ class MainActivity : AppCompatActivity() {
         private val pipeOutput = PipedOutputStream(pipeInput)
 
         private val writeLock = Object()
+        @Volatile private var lastWriteStatus: Int? = null
 
         val inputStream: InputStream = pipeInput
 
@@ -942,6 +943,7 @@ class MainActivity : AppCompatActivity() {
 
         fun writeCompleted(status: Int) {
             synchronized(writeLock) {
+                lastWriteStatus = status
                 writeLock.notifyAll()
             }
         }
@@ -983,10 +985,21 @@ class MainActivity : AppCompatActivity() {
 
                 if (withResponse) {
                     synchronized(writeLock) {
-                        writeLock.wait(3000)
+                        lastWriteStatus = null
+                        val deadline = System.currentTimeMillis() + 3000
+                        while (lastWriteStatus == null) {
+                            val remaining = deadline - System.currentTimeMillis()
+                            if (remaining <= 0) {
+                                throw IllegalStateException("Isteklo vrijeme čekanja BLE potvrde slanja")
+                            }
+                            writeLock.wait(remaining)
+                        }
+                        if (lastWriteStatus != BluetoothGatt.GATT_SUCCESS) {
+                            throw IllegalStateException("BLE slanje nije potvrđeno; GATT status=" + lastWriteStatus)
+                        }
                     }
                 } else {
-                    Thread.sleep(20)
+                    Thread.sleep(35)
                 }
 
             } catch (e: InterruptedException) {
