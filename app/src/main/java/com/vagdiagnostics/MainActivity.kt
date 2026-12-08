@@ -847,9 +847,9 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     elmClient = client
-                    connecting = false
+                    connecting = true
                     connectButton.text = "ODSPoji ADAPTER"
-                    setStatus("BLE komunikacija spremna — inicijaliziram ELM327", green)
+                    setStatus("BLE povezan — provjeravam ELM327 i ECU", orange)
                     refreshActionAvailability()
                 }
 
@@ -1027,40 +1027,40 @@ class MainActivity : AppCompatActivity() {
                 val version = client.adapterVersion()
                 val protocol = client.protocol()
                 val voltage = client.voltage()
+                // Confirm a real engine ECU response; BLE discovery alone is not ECU connectivity.
+                val supported = client.supportedPids()
+                val rpm = client.rpm()
+                val ecuResponded = supported.contains("41 00", true) ||
+                    supported.contains("4100", true) || rpm.contains("41 0C", true) ||
+                    rpm.contains("410C", true)
 
                 runOnUiThread {
                     if (elmClient === client) {
-                        adapterInfo.text =
-                            "Verzija: " + cleanResult(version)
-
-                        protocolInfo.text =
-                            "Protokol: " + cleanResult(protocol)
-
-                        voltageInfo.text =
-                            "Napon: " + cleanResult(voltage)
-
-                        setStatus(
-                            "BLE i ELM327 komunikacija odgovaraju",
-                            green
-                        )
-
-                        outputInfo.text =
-                            "Inicijalizacija završena.\n" +
-                            "Adapter: " + cleanResult(version) +
-                            "\nProtokol: " + cleanResult(protocol) +
-                            "\nNapon: " + cleanResult(voltage)
+                        connecting = false
+                        adapterInfo.text = "Verzija: " + cleanResult(version)
+                        protocolInfo.text = "Protokol: " + cleanResult(protocol)
+                        voltageInfo.text = "Napon: " + cleanResult(voltage)
+                        if (ecuResponded) setStatus("Adapter i motorni ECU odgovaraju", green)
+                        else setStatus("Adapter odgovara, ECU još nije potvrđen", orange)
+                        outputInfo.text = "TEST KOMUNIKACIJE\\n" +
+                            "BLE: POVEZAN\\n" +
+                            "ELM327: " + cleanResult(version) + "\\n" +
+                            "Protokol: " + cleanResult(protocol) + "\\n" +
+                            "Napon: " + cleanResult(voltage) + "\\n" +
+                            "ECU motor: " + (if (ecuResponded) "ODGOVARA" else "NEMA POTVRDE") +
+                            "\\nPID 0100: " + cleanResult(supported) +
+                            "\\nPID 010C: " + cleanResult(rpm)
+                        refreshActionAvailability()
                     }
                 }
 
             } catch (e: Exception) {
                 runOnUiThread {
-                    setStatus(
-                        "BLE povezan, ali ELM327 ne odgovara",
-                        orange
-                    )
-                    outputInfo.text =
-                        "Greška inicijalizacije: " +
-                        (e.message ?: "nepoznata greška")
+                    connecting = false
+                    elmClient = null
+                    setStatus("BLE je spojen, ali ELM327 inicijalizacija nije uspjela", orange)
+                    outputInfo.text = "Greška inicijalizacije: " + (e.message ?: "nepoznata greška")
+                    refreshActionAvailability()
                 }
             }
         }.start()
@@ -1237,7 +1237,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshActionAvailability() {
         if (!::actionContainer.isInitialized) return
 
-        val enabled = elmClient != null && !busy
+        val enabled = elmClient != null && !busy && !connecting
 
         for (i in 0 until actionContainer.childCount) {
             actionContainer.getChildAt(i).isEnabled = enabled
