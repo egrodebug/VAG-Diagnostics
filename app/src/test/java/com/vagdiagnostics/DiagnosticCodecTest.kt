@@ -44,6 +44,14 @@ class DiagnosticCodecTest {
     }
 
     @Test
+    fun everyCatalogueFeatureHasARegisteredRoutine() {
+        val missing = VagFeatureCatalog.all.filter {
+            VagFunctionRegistry.routine(it.id) == null
+        }
+        assertTrue("Missing routines: ${missing.map { it.id }}", missing.isEmpty())
+    }
+
+    @Test
     fun codingIsBlockedAtLowBatteryVoltage() {
         val reasons = CodingSafety.blockingReasons(
             CodingPreflight(
