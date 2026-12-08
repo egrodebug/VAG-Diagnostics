@@ -97,9 +97,27 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(bg)
         }
 
-        page.addView(label("VAG DIAGNOSTICS", 12f, accent, true))
-        page.addView(space(5))
-        page.addView(label("Vehicle Diagnostics", 28f, white, true))
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        brand.addView(label("VAG DIAGNOSTICS", 11f, accent, true))
+        brand.addView(space(3))
+        brand.addView(label("Vehicle diagnostics", 23f, white, true))
+        topBar.addView(brand, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val versionPill = TextView(this).apply {
+            text = "BETA"
+            textSize = 10f
+            setTextColor(accent)
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+            background = rounded(Color.rgb(15, 54, 75), 20)
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        topBar.addView(versionPill)
+        page.addView(topBar)
         page.addView(space(18))
 
         addVehicleCard(page)
@@ -137,10 +155,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun addVehicleCard(parent: LinearLayout) {
         val box = panel().apply {
-            setPadding(dp(17), dp(17), dp(17), dp(17))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(22, 57, 78), Color.rgb(19, 34, 52), Color.rgb(18, 27, 41))
+            ).apply { cornerRadius = dp(18).toFloat() }
         }
 
-        box.addView(label("CONNECTED VEHICLE", 10f, muted, true))
+        box.addView(label("CONNECTED VEHICLE  /  VAG PLATFORM", 10f, Color.rgb(151, 210, 235), true))
         box.addView(space(8))
         box.addView(label("Audi A4 B9", 27f, white, true))
         box.addView(space(5))
@@ -292,117 +314,90 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addFeatureSections(parent: LinearLayout) {
-        addSection(parent, "01", "GENERAL DIAGNOSTICS", listOf(
-            "Full vehicle scan" to "Skeniranje dostupnih upravljačkih jedinica",
-            "Control units" to "Elektronički moduli vozila",
-            "Fault codes" to "OBD-II greške motora",
-            "Vehicle information" to "Identifikacija vozila i ECU-a"
+        parent.addView(space(22))
+        parent.addView(label("ISTRAŽI MOGUĆNOSTI", 11f, accent, true))
+        parent.addView(space(5))
+        parent.addView(label("Sve funkcije na jednom mjestu", 19f, white, true))
+        parent.addView(space(5))
+        parent.addView(label(
+            "Prikaz i dostupnost ovise o odgovoru upravljačkih jedinica u vozilu.",
+            11f, muted, false
         ))
+        parent.addView(space(13))
 
-        addSection(parent, "02", "ENGINE & POWERTRAIN", listOf(
-            "Live data" to "Podaci senzora u stvarnom vremenu",
-            "Turbocharger" to "Tlak prednabijanja, ako je podržan",
-            "DPF" to "Dostupni podaci filtra čestica",
-            "EGR" to "Dostupni podaci EGR sustava",
-            "Fuel system" to "Podaci sustava goriva"
+        addFeatureGroup(parent, "DIJAGNOSTIKA", listOf(
+            Triple("⌕", "Skeniranje vozila", "Prepoznavanje dostupnih ECU modula"),
+            Triple("⚠", "Greške i izvještaji", "Čitanje i analiza DTC kodova"),
+            Triple("◉", "Live data", "Senzori i parametri u stvarnom vremenu"),
+            Triple("▤", "Identifikacija", "VIN i podaci upravljačkih jedinica")
         ))
-
-        addSection(parent, "03", "ONECLICK FUNCTIONS", listOf(
-            "Start / Stop" to "Kodiranje nakon VAG komunikacije",
-            "Coming Home / Leaving Home" to "Kodiranje nakon VAG komunikacije",
-            "Central locking" to "Kodiranje nakon VAG komunikacije",
-            "Windows / Mirrors / Lighting" to "Kodiranje nakon VAG komunikacije"
+        addFeatureGroup(parent, "MOTOR I POGON", listOf(
+            Triple("↗", "DPF / čađa", "Samo vrijednosti koje ECU stvarno šalje"),
+            Triple("↻", "EGR sustav", "Stvarne vrijednosti i zadane vrijednosti"),
+            Triple("⌁", "Turbo / tlak", "Tlak punjenja i povezani senzori"),
+            Triple("⛽", "Gorivo / AdBlue", "Dostupni podaci sustava motora")
         ))
-
-        addSection(parent, "04", "CODING & ADAPTATIONS", listOf(
-            "Control unit coding" to "Potrebna je podržana VAG komunikacija",
-            "Long coding" to "Potrebna je podržana VAG komunikacija",
-            "Adaptations" to "Potrebna je podržana VAG komunikacija",
-            "Basic settings" to "Potrebna je podržana VAG komunikacija"
+        addFeatureGroup(parent, "VAG FUNKCIJE", listOf(
+            Triple("✦", "One Click", "Komforne funkcije prema podršci modula"),
+            Triple("⚙", "Kodiranje", "Long coding i konfiguracija ECU-a"),
+            Triple("≋", "Adaptacije", "Čitanje i promjena podržanih kanala"),
+            Triple("⌁", "Osnovne postavke", "Servisne procedure uz provjeru uvjeta")
         ))
-
-        addSection(parent, "05", "SERVICE FUNCTIONS", listOf(
-            "Oil service reset" to "Potrebna je provjera podrške ECU-a",
-            "Inspection reset" to "Potrebna je provjera podrške ECU-a",
-            "EPB / DPF service" to "Napredne funkcije nisu aktivne",
-            "Battery registration" to "Napredna VAG funkcija nije aktivna"
-        ))
-
-        addSection(parent, "06", "VEHICLE MODULES", listOf(
-            "Engine ECU" to "Motorna upravljačka jedinica",
-            "Transmission" to "Mjenjač",
-            "ABS / ESP" to "Kočnice i stabilnost",
-            "Airbag / Gateway" to "Sigurnosni i komunikacijski moduli",
-            "Infotainment / Climate" to "Multimedija i klima"
-        ))
-
-        addSection(parent, "07", "SMART HEALTH MONITOR", listOf(
-            "Vehicle health" to "Pregled dostupnih OBD-II podataka",
-            "Battery monitoring" to "Napon koji prijavljuje adapter",
-            "Engine temperature" to "Temperatura rashladne tekućine",
-            "Fault monitoring" to "Spremljene i privremene OBD-II greške"
-        ))
-
-        addSection(parent, "08", "TOOLS & SETTINGS", listOf(
-            "Bluetooth adapter" to "Vgate iCar Pro BLE",
-            "Adapter information" to "Verzija, protokol i napon",
-            "About" to "VAG Diagnostics — Created by Renato"
+        addFeatureGroup(parent, "SERVIS I VOZILO", listOf(
+            Triple("◷", "Servisni intervali", "Ulje i inspekcijski podsjetnici"),
+            Triple("▣", "Moduli vozila", "Motor, ABS, mjenjač, gateway i ostali"),
+            Triple("♥", "Stanje vozila", "Pregled dostupnih dijagnostičkih podataka"),
+            Triple("⚡", "Napon akumulatora", "Očitavanje napona preko adaptera")
         ))
     }
 
-    private fun addSection(
+    private fun addFeatureGroup(
         parent: LinearLayout,
-        number: String,
-        title: String,
-        items: List<Pair<String, String>>
+        heading: String,
+        items: List<Triple<String, String, String>>
     ) {
-        parent.addView(space(18))
-
-        val heading = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        heading.addView(label(number, 12f, accent, true))
-        heading.addView(label("  $title", 13f, white, true))
-
-        parent.addView(heading)
+        parent.addView(space(15))
+        parent.addView(label(heading, 11f, muted, true))
         parent.addView(space(9))
 
-        items.forEach { item ->
-            val box = panel().apply {
+        var index = 0
+        while (index < items.size) {
+            val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(13), dp(12), dp(12), dp(12))
             }
-
-            box.addView(
-                label("›", 23f, accent, true),
-                LinearLayout.LayoutParams(dp(24), dp(38))
-            )
-
-            val textColumn = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+            for (column in 0..1) {
+                val itemIndex = index + column
+                if (itemIndex < items.size) {
+                    val item = items[itemIndex]
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(13), dp(13), dp(12), dp(13))
+                        background = rounded(Color.rgb(20, 31, 46), 14)
+                    }
+                    val icon = TextView(this).apply {
+                        text = item.first
+                        textSize = 21f
+                        setTextColor(accent)
+                        gravity = Gravity.CENTER
+                        background = rounded(Color.rgb(17, 52, 72), 10)
+                        layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+                    }
+                    tile.addView(icon)
+                    tile.addView(space(10))
+                    tile.addView(label(item.second, 13f, white, true))
+                    tile.addView(space(4))
+                    tile.addView(label(item.third, 10f, muted, false))
+                    tile.addView(space(9))
+                    tile.addView(label("DOSTUPNOST SE PROVJERAVA", 8f, Color.rgb(116, 178, 204), true))
+                    val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                    if (column == 0) params.rightMargin = dp(6) else params.leftMargin = dp(6)
+                    row.addView(tile, params)
+                }
             }
-
-            textColumn.addView(label(item.first, 13f, white, true))
-            textColumn.addView(space(3))
-            textColumn.addView(label(item.second, 10f, muted, false))
-
-            box.addView(
-                textColumn,
-                LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
-                )
-            )
-
-            box.addView(label("INFO", 9f, muted, true))
-
-            val params = matchWidth()
-            params.bottomMargin = dp(6)
-            parent.addView(box, params)
+            parent.addView(row, matchWidth())
+            parent.addView(space(8))
+            index += 2
         }
     }
 
