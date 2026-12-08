@@ -374,6 +374,9 @@ class MainActivity : AppCompatActivity() {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(13), dp(13), dp(12), dp(13))
                         background = rounded(Color.rgb(20, 31, 46), 14)
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { showFeatureCatalogue(heading) }
                     }
                     val icon = TextView(this).apply {
                         text = item.first
@@ -399,6 +402,46 @@ class MainActivity : AppCompatActivity() {
             parent.addView(space(8))
             index += 2
         }
+    }
+
+    private fun showFeatureCatalogue(section: String) {
+        val entries = when (section) {
+            "DIJAGNOSTIKA" -> VagFeatureCatalog.all.filter {
+                it.kind == FeatureKind.LIVE_DATA || it.category == "Instrumenti"
+            }
+            "MOTOR I POGON" -> VagFeatureCatalog.all.filter {
+                it.category.startsWith("Motor") || it.category.startsWith("Mjenjač") ||
+                    it.category.startsWith("Kočnice")
+            }
+            "VAG FUNKCIJE" -> VagFeatureCatalog.all.filter {
+                it.kind == FeatureKind.CODING || it.kind == FeatureKind.ADAPTATION ||
+                    it.kind == FeatureKind.RETROFIT
+            }
+            else -> VagFeatureCatalog.all.filter {
+                it.kind == FeatureKind.SERVICE || it.category.contains("Akumulator") ||
+                    it.category.contains("Servis")
+            }
+        }
+
+        val details = entries.joinToString("\n\n") { feature ->
+            val modules = feature.likelyModules.joinToString(", ")
+            val prerequisites = feature.prerequisites.joinToString("; ")
+            "• ${feature.name}\n${feature.description}\n" +
+                "Vrsta: ${feature.kind}  •  Rizik: ${feature.risk}\n" +
+                "Mogući moduli: $modules\nUvjeti: $prerequisites\n" +
+                "Status: NIJE PROVJERENO na spojenom vozilu."
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("$section  •  KATALOG")
+            .setMessage(
+                if (details.isBlank()) "Nema unesenih stavki."
+                else "$details\n\nNapomena: ovo je katalog mogućnosti, a ne potvrda kompatibilnosti. " +
+                    "Aplikacija neće slati kodiranje dok ne identificira točan modul, potvrdi podršku " +
+                    "i spremi izvornu vrijednost."
+            )
+            .setPositiveButton("ZATVORI", null)
+            .show()
     }
 
     private fun requestBlePermissions() {
