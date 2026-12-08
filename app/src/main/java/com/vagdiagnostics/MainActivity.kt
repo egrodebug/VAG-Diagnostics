@@ -426,10 +426,18 @@ class MainActivity : AppCompatActivity() {
         val details = entries.joinToString("\n\n") { feature ->
             val modules = feature.likelyModules.joinToString(", ")
             val prerequisites = feature.prerequisites.joinToString("; ")
+            val routine = VagFunctionRegistry.routine(feature.id)
+            val routineLine = if (routine == null) {
+                "Programska rutina: NEDOSTAJE — funkcija je blokirana."
+            } else {
+                "Programska rutina: REGISTRIRANA (${routine.mode}); prvo čitanje: ${routine.readOnlyFirst}.\n" +
+                    "Ciljni modul: ${routine.targetModules.joinToString()}\n" +
+                    "Postupak: ${routine.notes}"
+            }
             "• ${feature.name}\n${feature.description}\n" +
                 "Vrsta: ${feature.kind}  •  Rizik: ${feature.risk}\n" +
-                "Mogući moduli: $modules\nUvjeti: $prerequisites\n" +
-                "Status: NIJE PROVJERENO na spojenom vozilu."
+                "Mogući moduli: $modules\nUvjeti: $prerequisites\n$routineLine\n" +
+                "Status vozila: NIJE PROVJERENO — aplikacija neće slati nepoznate naredbe."
         }
 
         AlertDialog.Builder(this)
